@@ -19,7 +19,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Space Travel 2 inspired colorway: Matte Graphite + Safety Orange accent
 private val St2DarkColors = darkColorScheme(
     primary = Color(0xFFFF8A50),
     onPrimary = Color(0xFF3E1200),
@@ -70,6 +69,12 @@ private val ExpressiveShapes = Shapes(
 )
 
 private val ExpressiveTypography = Typography(
+    displaySmall = TextStyle(
+        fontWeight = FontWeight.Bold,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.8).sp,
+    ),
     headlineMedium = TextStyle(
         fontWeight = FontWeight.Bold,
         fontSize = 26.sp,
@@ -77,9 +82,10 @@ private val ExpressiveTypography = Typography(
         letterSpacing = (-0.5).sp,
     ),
     titleLarge = TextStyle(
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
         lineHeight = 26.sp,
+        letterSpacing = (-0.2).sp,
     ),
     titleMedium = TextStyle(
         fontWeight = FontWeight.SemiBold,
@@ -91,12 +97,17 @@ private val ExpressiveTypography = Typography(
         fontSize = 14.sp,
         lineHeight = 20.sp,
     ),
+    labelMedium = TextStyle(
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+    ),
 )
 
 @Composable
 fun SpaceTravelTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false,
+    dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
