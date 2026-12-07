@@ -113,10 +113,12 @@ fun ControlsScreen(
                     Text("Space Travel 2 Touch Gestures", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "• Single tap: Play / Pause
-• Double tap: Next / Previous track
-• Long press (1s): Cycle ANC / Transparency / Off
-• Quad tap: Toggle 55ms Game Mode",
+                        """
+                        • Single tap: Play / Pause
+                        • Double tap: Next / Previous track
+                        • Long press (1s): Cycle ANC / Transparency / Off
+                        • Quad tap: Toggle 55ms Game Mode
+                        """.trimIndent(),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

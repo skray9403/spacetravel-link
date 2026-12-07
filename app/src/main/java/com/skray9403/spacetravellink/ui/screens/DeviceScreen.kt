@@ -104,7 +104,7 @@ fun DeviceScreen(
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = state.statusMessage,
+                            text = state.statusMessage ?: state.connectionStatus.name.lowercase().replaceFirstChar { it.uppercase() },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -219,8 +219,8 @@ fun DeviceScreen(
                     ) {
                         state.presets.forEach { preset ->
                             ExpressiveMorphToggle(
-                                selected = state.activePresetIndex == preset.index,
-                                onClick = { onSelectPreset(preset.index) },
+                                selected = state.activePresetId == preset.id,
+                                onClick = { onSelectPreset(preset.id) },
                                 label = preset.name,
                             )
                         }
@@ -249,13 +249,15 @@ fun DeviceScreen(
                 } else {
                     ExpressivePillSection {
                         devices.forEachIndexed { idx, dev ->
+                            val isSt2 = dev.name.contains("space travel", ignoreCase = true) ||
+                                dev.name.contains("moondrop", ignoreCase = true)
                             Surface(
                                 onClick = {
                                     showPicker = false
                                     onConnect(dev)
                                 },
                                 shape = MaterialTheme.shapes.large,
-                                color = if (dev.isLikelySpaceTravel2) {
+                                color = if (isSt2) {
                                     MaterialTheme.colorScheme.primaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.surfaceContainerHigh
@@ -275,7 +277,7 @@ fun DeviceScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    if (dev.isLikelySpaceTravel2) {
+                                    if (isSt2) {
                                         Icon(Icons.Rounded.BluetoothConnected, contentDescription = null)
                                     }
                                 }
