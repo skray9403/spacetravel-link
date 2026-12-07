@@ -112,11 +112,13 @@ fun SpaceTravelApp(vm: SpaceTravelViewModel = viewModel()) {
                         RootTab.DEVICE -> DeviceScreen(
                             state = state,
                             pairedDevicesProvider = vm::pairedDevices,
+                            onSelectProfile = vm::selectProfile,
                             onConnect = vm::connect,
                             onDisconnect = vm::disconnect,
                             onEnableDemo = vm::enableDemoMode,
                             onRefresh = vm::refreshAll,
                             onSelectAnc = vm::setAncMode,
+                            onSelectJblVoiceAware = vm::setJblVoiceAware,
                             onSelectPreset = vm::selectPreset,
                         )
                         RootTab.PEQ -> PeqScreen(
@@ -134,6 +136,9 @@ fun SpaceTravelApp(vm: SpaceTravelViewModel = viewModel()) {
                             onSelectGain = vm::setGainLevel,
                             onToggleGameMode = vm::setGameMode,
                             onToggleDualDevice = vm::setDualDevice,
+                            onSelectJblSmartAudio = vm::setJblSmartAudioMode,
+                            onToggleJblVoicePrompts = vm::setJblVoicePrompts,
+                            onSetJblAutoPowerOff = vm::setJblAutoPowerOff,
                         )
                     }
                 }

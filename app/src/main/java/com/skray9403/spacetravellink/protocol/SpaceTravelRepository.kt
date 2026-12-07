@@ -13,9 +13,14 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * High-level Space Travel 2 device state & GAIA v3 command orchestration.
+ * Unified dual-device repository:
+ * - MOONDROP Space Travel 2 via Qualcomm GAIA v3 (Classic Bluetooth SPP)
+ * - JBL Tune 520BT via Harman Protocol 3 (BLE GATT)
  */
-class SpaceTravelRepository(private val transport: SppGaiaTransport) {
+class SpaceTravelRepository(
+    private val gaiaTransport: SppGaiaTransport,
+    private val jblTransport: JblBleTransport,
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var batteryPollJob: Job? = null
 
@@ -24,80 +29,197 @@ class SpaceTravelRepository(private val transport: SppGaiaTransport) {
 
     init {
         scope.launch {
-            transport.logs.collect { entry ->
+            gaiaTransport.logs.collect { entry ->
                 _state.update { it.copy(logs = (listOf(entry) + it.logs).take(120)) }
+            }
+        }
+        scope.launch {
+            jblTransport.logs.collect { entry ->
+                _state.update { it.copy(logs = (listOf(entry) + it.logs).take(120)) }
+            }
+        }
+        scope.launch {
+            jblTransport.frames.collect { frame ->
+                handleJblFrame(frame)
             }
         }
     }
 
-    fun listPairedDevices(): List<PairedBluetoothDevice> = transport.listPairedDevices()
+    fun listPairedDevices(): List<PairedBluetoothDevice> = gaiaTransport.listPairedDevices()
 
-    fun enableDemoMode() {
+    fun selectDeviceProfile(profile: DeviceProfile) {
+        if (_state.value.activeProfile == profile) return
+        val wasDemo = _state.value.connectionStatus == ConnectionStatus.DEMO
         disconnect()
         _state.update {
             it.copy(
-                connectionStatus = ConnectionStatus.DEMO,
-                deviceName = "MOONDROP Space Travel 2 (Demo)",
-                deviceAddress = "DEMO:00:MD:TW:S0:46",
-                apiVersion = "3.1",
-                supportedFeatures = listOf(
-                    0x00 to 2, 0x01 to 1, 0x05 to 1, 0x08 to 1, 0x0D to 1,
-                    0x0E to 1, 0x0F to 1, 0x10 to 1, 0x14 to 1, 0x15 to 1,
-                ),
-                battery = BatteryState(leftPercent = 85, rightPercent = 90, casePercent = 72),
-                ancMode = AncMode.ANC,
-                activePresetId = GaiaConstants.CUSTOM_EQ_PRESET_ID,
-                peq = PeqConfiguration(
-                    preGainDb = -2.2f,
-                    autoPreGain = true,
-                    bands = listOf(
-                        PeqBand(0, 32, 0.707f, EqFilterType.LOW_SHELF, 2.0f),
-                        PeqBand(1, 200, 1.0f, EqFilterType.PEAKING, -1.0f),
-                        PeqBand(2, 2000, 1.2f, EqFilterType.PEAKING, 1.5f),
-                        PeqBand(3, 8000, 1.5f, EqFilterType.PEAKING, -0.8f),
-                        PeqBand(4, 16000, 0.707f, EqFilterType.HIGH_SHELF, 1.2f),
-                    ),
-                ),
-                statusMessage = "Demo mode active — connect your earbuds to send real GAIA v3 frames",
+                activeProfile = profile,
+                deviceName = profile.displayName,
+                presets = if (profile == DeviceProfile.JBL_TUNE_520BT) {
+                    JblProtocol3.jblPresets()
+                } else {
+                    EqPreset.moondropPresets()
+                },
+                activePresetId = if (profile == DeviceProfile.JBL_TUNE_520BT) 3 else 0,
+                battery = BatteryState(),
+                supportedFeatures = emptyList(),
+                statusMessage = "Switched profile → ${profile.displayName}",
             )
+        }
+        if (wasDemo) {
+            enableDemoMode()
+        }
+    }
+
+    fun enableDemoMode() {
+        val profile = _state.value.activeProfile
+        disconnect()
+        if (profile == DeviceProfile.JBL_TUNE_520BT) {
+            _state.update {
+                it.copy(
+                    activeProfile = DeviceProfile.JBL_TUNE_520BT,
+                    connectionStatus = ConnectionStatus.DEMO,
+                    deviceName = "JBL Tune 520BT (Demo)",
+                    deviceAddress = "DEMO:JB:L5:20:BT:03",
+                    apiVersion = "Harman P3",
+                    presets = JblProtocol3.jblPresets(),
+                    activePresetId = 3, // Bass
+                    battery = BatteryState(headsetPercent = 88),
+                    jblVoiceAwareLevel = 2,
+                    jblSmartAudioMode = JblSmartAudioMode.AUDIO,
+                    jblVoicePromptsEnabled = true,
+                    jblAutoPowerOffEnabled = true,
+                    jblAutoPowerOffMinutes = 30,
+                    peq = PeqConfiguration(
+                        preGainDb = -2.0f,
+                        autoPreGain = true,
+                        bands = listOf(
+                            PeqBand(0, 60, 0.707f, EqFilterType.LOW_SHELF, 2.0f),
+                            PeqBand(1, 250, 1.0f, EqFilterType.PEAKING, -1.2f),
+                            PeqBand(2, 1000, 1.0f, EqFilterType.PEAKING, 0.5f),
+                            PeqBand(3, 4000, 1.2f, EqFilterType.PEAKING, 1.5f),
+                            PeqBand(4, 12000, 0.707f, EqFilterType.HIGH_SHELF, 1.0f),
+                        ),
+                    ),
+                    statusMessage = "Demo mode active — connect JBL Tune 520BT for live Protocol 3 BLE GATT",
+                )
+            }
+        } else {
+            _state.update {
+                it.copy(
+                    activeProfile = DeviceProfile.MOONDROP_SPACE_TRAVEL_2,
+                    connectionStatus = ConnectionStatus.DEMO,
+                    deviceName = "MOONDROP Space Travel 2 (Demo)",
+                    deviceAddress = "DEMO:00:MD:TW:S0:46",
+                    apiVersion = "3.1",
+                    presets = EqPreset.moondropPresets(),
+                    supportedFeatures = listOf(
+                        0x00 to 2, 0x01 to 1, 0x05 to 1, 0x08 to 1, 0x0D to 1,
+                        0x0E to 1, 0x0F to 1, 0x10 to 1, 0x14 to 1, 0x15 to 1,
+                    ),
+                    battery = BatteryState(leftPercent = 85, rightPercent = 90, casePercent = 72),
+                    ancMode = AncMode.ANC,
+                    activePresetId = GaiaConstants.CUSTOM_EQ_PRESET_ID,
+                    peq = PeqConfiguration(
+                        preGainDb = -2.2f,
+                        autoPreGain = true,
+                        bands = listOf(
+                            PeqBand(0, 32, 0.707f, EqFilterType.LOW_SHELF, 2.0f),
+                            PeqBand(1, 200, 1.0f, EqFilterType.PEAKING, -1.0f),
+                            PeqBand(2, 2000, 1.2f, EqFilterType.PEAKING, 1.5f),
+                            PeqBand(3, 8000, 1.5f, EqFilterType.PEAKING, -0.8f),
+                            PeqBand(4, 16000, 0.707f, EqFilterType.HIGH_SHELF, 1.2f),
+                        ),
+                    ),
+                    statusMessage = "Demo mode active — connect your earbuds to send real GAIA v3 frames",
+                )
+            }
         }
     }
 
     fun connect(device: PairedBluetoothDevice) {
+        val detectedProfile = when {
+            device.name.contains("jbl", ignoreCase = true) ||
+                device.name.contains("520bt", ignoreCase = true) ||
+                device.name.contains("720bt", ignoreCase = true) -> DeviceProfile.JBL_TUNE_520BT
+            device.name.contains("space travel", ignoreCase = true) ||
+                device.name.contains("moondrop", ignoreCase = true) -> DeviceProfile.MOONDROP_SPACE_TRAVEL_2
+            else -> _state.value.activeProfile
+        }
+
         scope.launch {
+            disconnectInternal()
             _state.update {
                 it.copy(
+                    activeProfile = detectedProfile,
                     connectionStatus = ConnectionStatus.CONNECTING,
                     deviceName = device.name,
                     deviceAddress = device.address,
-                    statusMessage = "Connecting SPP RFCOMM…",
+                    presets = if (detectedProfile == DeviceProfile.JBL_TUNE_520BT) {
+                        JblProtocol3.jblPresets()
+                    } else {
+                        EqPreset.moondropPresets()
+                    },
+                    statusMessage = if (detectedProfile == DeviceProfile.JBL_TUNE_520BT) {
+                        "Connecting JBL BLE GATT…"
+                    } else {
+                        "Connecting SPP RFCOMM…"
+                    },
                 )
             }
-            val result = transport.connect(device.address)
-            if (result.isFailure) {
+
+            if (detectedProfile == DeviceProfile.JBL_TUNE_520BT) {
+                val result = jblTransport.connect(device.address)
+                if (result.isFailure) {
+                    _state.update {
+                        it.copy(
+                            connectionStatus = ConnectionStatus.DISCONNECTED,
+                            statusMessage = "JBL BLE failed: ${result.exceptionOrNull()?.message ?: "unknown"}",
+                        )
+                    }
+                    return@launch
+                }
                 _state.update {
                     it.copy(
-                        connectionStatus = ConnectionStatus.DISCONNECTED,
-                        statusMessage = "Connection failed: ${result.exceptionOrNull()?.message ?: "unknown"}",
+                        connectionStatus = ConnectionStatus.CONNECTED,
+                        apiVersion = "Harman P3",
+                        statusMessage = "Connected — querying JBL Protocol 3…",
                     )
                 }
-                return@launch
+                syncAllJblState()
+                startBatteryPolling()
+            } else {
+                val result = gaiaTransport.connect(device.address)
+                if (result.isFailure) {
+                    _state.update {
+                        it.copy(
+                            connectionStatus = ConnectionStatus.DISCONNECTED,
+                            statusMessage = "Connection failed: ${result.exceptionOrNull()?.message ?: "unknown"}",
+                        )
+                    }
+                    return@launch
+                }
+                _state.update {
+                    it.copy(
+                        connectionStatus = ConnectionStatus.CONNECTED,
+                        statusMessage = "Connected — querying GAIA v3 features…",
+                    )
+                }
+                syncAllGaiaState()
+                startBatteryPolling()
             }
-            _state.update {
-                it.copy(
-                    connectionStatus = ConnectionStatus.CONNECTED,
-                    statusMessage = "Connected — querying GAIA v3 features…",
-                )
-            }
-            syncAllState()
-            startBatteryPolling()
         }
     }
 
-    fun disconnect() {
+    private fun disconnectInternal() {
         batteryPollJob?.cancel()
         batteryPollJob = null
-        transport.disconnect()
+        gaiaTransport.disconnect()
+        jblTransport.disconnect()
+    }
+
+    fun disconnect() {
+        disconnectInternal()
         _state.update {
             it.copy(
                 connectionStatus = ConnectionStatus.DISCONNECTED,
@@ -109,33 +231,158 @@ class SpaceTravelRepository(private val transport: SppGaiaTransport) {
     private fun startBatteryPolling() {
         batteryPollJob?.cancel()
         batteryPollJob = scope.launch {
-            while (isActive && transport.isConnected) {
+            while (isActive) {
                 delay(15_000L)
-                fetchBattery()
+                if (_state.value.activeProfile == DeviceProfile.JBL_TUNE_520BT) {
+                    if (!jblTransport.isConnected) break
+                    jblTransport.sendFrame(JblProtocol3.getBattery(), "JBL Battery GET")
+                } else {
+                    if (!gaiaTransport.isConnected) break
+                    fetchBattery()
+                }
             }
         }
     }
 
     fun refreshAll() {
         if (_state.value.connectionStatus != ConnectionStatus.CONNECTED) return
-        scope.launch { syncAllState() }
+        scope.launch {
+            if (_state.value.activeProfile == DeviceProfile.JBL_TUNE_520BT) {
+                syncAllJblState()
+            } else {
+                syncAllGaiaState()
+            }
+        }
     }
 
-    private suspend fun syncAllState() {
+    // --- JBL Protocol 3 sync & handlers ---
+    private suspend fun syncAllJblState() {
         _state.update { it.copy(isBusy = true) }
-        // 1. API version (Feature 0x00, Cmd 0x00)
-        transport.sendCommand(GaiaConstants.Feature.BASIC, GaiaConstants.BasicCmd.GET_API_VERSION)?.let { resp ->
+        jblTransport.sendFrame(JblProtocol3.getDeviceInfo(), "JBL Device Info (0x11)")
+        delay(120L)
+        jblTransport.sendFrame(JblProtocol3.getBattery(), "JBL Battery (0x25)")
+        delay(120L)
+        jblTransport.sendFrame(JblProtocol3.getDeviceStatusSummary(), "JBL Status Summary (0x21)")
+        delay(120L)
+        jblTransport.sendFrame(JblProtocol3.getVoiceAware(), "JBL VoiceAware (0x98)")
+        delay(120L)
+        jblTransport.sendFrame(JblProtocol3.getVoicePrompt(), "JBL Voice Prompt (0x93)")
+        delay(120L)
+        jblTransport.sendFrame(JblProtocol3.getSmartSwitch(), "JBL Smart Switch (0x82)")
+        _state.update { it.copy(isBusy = false, statusMessage = "Synced with JBL Tune 520BT") }
+    }
+
+    private fun handleJblFrame(frame: JblProtocol3.ParsedFrame) {
+        when (frame.cmd) {
+            JblProtocol3.Cmd.DEVICE_INFO_RET -> {
+                JblProtocol3.parseDeviceInfoName(frame.payload)?.let { name ->
+                    _state.update { it.copy(deviceName = name) }
+                }
+            }
+            JblProtocol3.Cmd.BATTERY -> {
+                JblProtocol3.parseBatteryPercent(frame.payload)?.let { pct ->
+                    _state.update { it.copy(battery = it.battery.copy(headsetPercent = pct)) }
+                }
+            }
+            JblProtocol3.Cmd.VOICE_AWARE -> {
+                JblProtocol3.parseVoiceAwareLevel(frame.payload)?.let { lvl ->
+                    _state.update { it.copy(jblVoiceAwareLevel = lvl) }
+                }
+            }
+            JblProtocol3.Cmd.VOICE_PROMPT -> {
+                JblProtocol3.parseVoicePromptSpoken(frame.payload)?.let { spoken ->
+                    _state.update { it.copy(jblVoicePromptsEnabled = spoken) }
+                }
+            }
+            JblProtocol3.Cmd.AUTO_POWER_OFF -> {
+                JblProtocol3.parseAutoPowerOff(frame.payload)?.let { (on, mins) ->
+                    _state.update { it.copy(jblAutoPowerOffEnabled = on, jblAutoPowerOffMinutes = mins) }
+                }
+            }
+        }
+    }
+
+    fun setJblVoiceAware(level: Int) {
+        val clamped = level.coerceIn(0, 5)
+        if (_state.value.connectionStatus == ConnectionStatus.DEMO) {
+            _state.update {
+                it.copy(
+                    jblVoiceAwareLevel = clamped,
+                    statusMessage = "Demo VoiceAware → ${if (clamped == 0) "Off" else "Level $clamped"}",
+                )
+            }
+            return
+        }
+        _state.update { it.copy(jblVoiceAwareLevel = clamped) }
+        scope.launch {
+            jblTransport.sendFrame(JblProtocol3.setVoiceAware(clamped), "JBL VoiceAware SET ($clamped)")
+        }
+    }
+
+    fun setJblSmartAudioMode(mode: JblSmartAudioMode) {
+        if (_state.value.connectionStatus == ConnectionStatus.DEMO) {
+            _state.update {
+                it.copy(
+                    jblSmartAudioMode = mode,
+                    statusMessage = "Demo Smart Audio/Video → ${mode.label} (${mode.detail})",
+                )
+            }
+            return
+        }
+        _state.update { it.copy(jblSmartAudioMode = mode) }
+        scope.launch {
+            jblTransport.sendFrame(JblProtocol3.setSmartSwitch(mode), "JBL Smart Switch SET (${mode.label})")
+        }
+    }
+
+    fun setJblVoicePrompts(enabled: Boolean) {
+        if (_state.value.connectionStatus == ConnectionStatus.DEMO) {
+            _state.update {
+                it.copy(
+                    jblVoicePromptsEnabled = enabled,
+                    statusMessage = "Demo Voice Prompts → ${if (enabled) "Spoken" else "Tones only"}",
+                )
+            }
+            return
+        }
+        _state.update { it.copy(jblVoicePromptsEnabled = enabled) }
+        scope.launch {
+            jblTransport.sendFrame(JblProtocol3.setVoicePrompt(enabled), "JBL Voice Prompt SET ($enabled)")
+        }
+    }
+
+    fun setJblAutoPowerOff(enabled: Boolean, minutes: Int) {
+        val clampedMins = minutes.coerceIn(1, 127)
+        if (_state.value.connectionStatus == ConnectionStatus.DEMO) {
+            _state.update {
+                it.copy(
+                    jblAutoPowerOffEnabled = enabled,
+                    jblAutoPowerOffMinutes = clampedMins,
+                    statusMessage = if (enabled) "Demo Auto Power Off → $clampedMins min" else "Demo Auto Power Off → Off",
+                )
+            }
+            return
+        }
+        _state.update { it.copy(jblAutoPowerOffEnabled = enabled, jblAutoPowerOffMinutes = clampedMins) }
+        scope.launch {
+            jblTransport.sendFrame(JblProtocol3.setAutoPowerOff(enabled, clampedMins), "JBL Auto Power Off SET")
+        }
+    }
+
+    // --- Space Travel 2 (GAIA v3) sync ---
+    private suspend fun syncAllGaiaState() {
+        _state.update { it.copy(isBusy = true) }
+        gaiaTransport.sendCommand(GaiaConstants.Feature.BASIC, GaiaConstants.BasicCmd.GET_API_VERSION)?.let { resp ->
             if (resp.payload.size >= 2) {
                 val ver = "${resp.payload[0].toInt() and 0xFF}.${resp.payload[1].toInt() and 0xFF}"
                 _state.update { it.copy(apiVersion = ver) }
             }
         }
 
-        // 2. Supported features (Feature 0x00, Cmd 0x01)
-        transport.sendCommand(GaiaConstants.Feature.BASIC, GaiaConstants.BasicCmd.GET_SUPPORTED_FEATURES)?.let { resp ->
+        gaiaTransport.sendCommand(GaiaConstants.Feature.BASIC, GaiaConstants.BasicCmd.GET_SUPPORTED_FEATURES)?.let { resp ->
             if (resp.payload.size >= 3) {
                 val pairs = mutableListOf<Pair<Int, Int>>()
-                var i = 1 // byte 0 is pagination flag
+                var i = 1
                 while (i + 1 < resp.payload.size) {
                     pairs.add((resp.payload[i].toInt() and 0xFF) to (resp.payload[i + 1].toInt() and 0xFF))
                     i += 2
@@ -154,7 +401,7 @@ class SpaceTravelRepository(private val transport: SppGaiaTransport) {
     }
 
     private suspend fun fetchBattery() {
-        val resp = transport.sendCommand(GaiaConstants.Feature.BATTERY, GaiaConstants.BatteryCmd.GET_BATTERY_LEVELS) ?: return
+        val resp = gaiaTransport.sendCommand(GaiaConstants.Feature.BATTERY, GaiaConstants.BatteryCmd.GET_BATTERY_LEVELS) ?: return
         var left: Int? = _state.value.battery.leftPercent
         var right: Int? = _state.value.battery.rightPercent
         var casePct: Int? = _state.value.battery.casePercent
@@ -173,7 +420,7 @@ class SpaceTravelRepository(private val transport: SppGaiaTransport) {
     }
 
     private suspend fun fetchAncMode() {
-        val resp = transport.sendCommand(GaiaConstants.Feature.AUDIO_CURATION, GaiaConstants.AudioCurationCmd.GET_CURRENT_MODE) ?: return
+        val resp = gaiaTransport.sendCommand(GaiaConstants.Feature.AUDIO_CURATION, GaiaConstants.AudioCurationCmd.GET_CURRENT_MODE) ?: return
         if (resp.payload.isNotEmpty()) {
             val mode = AncMode.fromGetByte(resp.payload[0].toInt() and 0xFF)
             _state.update { it.copy(ancMode = mode) }
@@ -181,7 +428,7 @@ class SpaceTravelRepository(private val transport: SppGaiaTransport) {
     }
 
     private suspend fun fetchAncCycleConfig() {
-        val resp = transport.sendCommand(GaiaConstants.Feature.AUDIO_CURATION, GaiaConstants.AudioCurationCmd.GET_ACTION_CONFIG) ?: return
+        val resp = gaiaTransport.sendCommand(GaiaConstants.Feature.AUDIO_CURATION, GaiaConstants.AudioCurationCmd.GET_ACTION_CONFIG) ?: return
         if (resp.payload.size >= 5) {
             _state.update {
                 it.copy(
@@ -203,8 +450,7 @@ class SpaceTravelRepository(private val transport: SppGaiaTransport) {
             return
         }
         scope.launch {
-            // Hardware-confirmed: Feature 0x08 Cmd 0x04 takes bitmask (1 << mode) and sends no ACK.
-            transport.sendCommand(
+            gaiaTransport.sendCommand(
                 featureId = GaiaConstants.Feature.AUDIO_CURATION,
                 commandId = GaiaConstants.AudioCurationCmd.SET_MODE,
                 payload = byteArrayOf(mode.setBitmask),
@@ -216,7 +462,7 @@ class SpaceTravelRepository(private val transport: SppGaiaTransport) {
     }
 
     private suspend fun fetchEqPresetsAndActive() {
-        transport.sendCommand(GaiaConstants.Feature.MUSIC_PROCESSING, GaiaConstants.MusicProcessingCmd.GET_AVAILABLE_PRESETS)?.let { resp ->
+        gaiaTransport.sendCommand(GaiaConstants.Feature.MUSIC_PROCESSING, GaiaConstants.MusicProcessingCmd.GET_AVAILABLE_PRESETS)?.let { resp ->
             if (resp.payload.isNotEmpty()) {
                 val count = resp.payload[0].toInt() and 0xFF
                 val presets = (0 until minOf(count, resp.payload.size - 1)).map { idx ->
@@ -228,7 +474,7 @@ class SpaceTravelRepository(private val transport: SppGaiaTransport) {
                 }
             }
         }
-        transport.sendCommand(GaiaConstants.Feature.MUSIC_PROCESSING, GaiaConstants.MusicProcessingCmd.GET_ACTIVE_PRESET)?.let { resp ->
+        gaiaTransport.sendCommand(GaiaConstants.Feature.MUSIC_PROCESSING, GaiaConstants.MusicProcessingCmd.GET_ACTIVE_PRESET)?.let { resp ->
             if (resp.payload.isNotEmpty()) {
                 _state.update { it.copy(activePresetId = resp.payload[0].toInt() and 0xFF) }
             }
@@ -236,7 +482,7 @@ class SpaceTravelRepository(private val transport: SppGaiaTransport) {
     }
 
     private suspend fun fetchPeqBands() {
-        val resp = transport.sendCommand(
+        val resp = gaiaTransport.sendCommand(
             featureId = GaiaConstants.Feature.MUSIC_PROCESSING,
             commandId = GaiaConstants.MusicProcessingCmd.GET_USER_BANDS,
             payload = byteArrayOf(0x00, 0x04),
@@ -247,20 +493,27 @@ class SpaceTravelRepository(private val transport: SppGaiaTransport) {
     }
 
     fun selectPreset(presetId: Int) {
+        val isJbl = _state.value.activeProfile == DeviceProfile.JBL_TUNE_520BT
         if (_state.value.connectionStatus == ConnectionStatus.DEMO) {
-            _state.update { it.copy(activePresetId = presetId, statusMessage = "Demo preset → ${EqPreset.defaultNameForId(presetId)}") }
+            val label = if (isJbl) JblProtocol3.presetNameForId(presetId) else EqPreset.defaultNameForId(presetId)
+            _state.update { it.copy(activePresetId = presetId, statusMessage = "Demo preset → $label") }
             return
         }
         scope.launch {
-            transport.sendCommand(
-                featureId = GaiaConstants.Feature.MUSIC_PROCESSING,
-                commandId = GaiaConstants.MusicProcessingCmd.SET_ACTIVE_PRESET,
-                payload = byteArrayOf((presetId and 0xFF).toByte()),
-                expectResponse = false,
-            )
-            delay(180L)
-            fetchEqPresetsAndActive()
-            fetchPeqBands()
+            if (isJbl) {
+                _state.update { it.copy(activePresetId = presetId) }
+                jblTransport.sendFrame(JblProtocol3.setEqPreset(presetId), "JBL EQ Preset ($presetId)")
+            } else {
+                gaiaTransport.sendCommand(
+                    featureId = GaiaConstants.Feature.MUSIC_PROCESSING,
+                    commandId = GaiaConstants.MusicProcessingCmd.SET_ACTIVE_PRESET,
+                    payload = byteArrayOf((presetId and 0xFF).toByte()),
+                    expectResponse = false,
+                )
+                delay(180L)
+                fetchEqPresetsAndActive()
+                fetchPeqBands()
+            }
         }
     }
 
@@ -274,48 +527,64 @@ class SpaceTravelRepository(private val transport: SppGaiaTransport) {
 
     fun applyPeqToDevice() {
         val config = _state.value.peq
+        val isJbl = _state.value.activeProfile == DeviceProfile.JBL_TUNE_520BT
         if (_state.value.connectionStatus == ConnectionStatus.DEMO) {
-            val hex = PeqCodec.encodeSetBandsPayload(config).toHex()
+            val hex = if (isJbl) {
+                JblProtocol3.encodeCustomEq(config).toHex()
+            } else {
+                PeqCodec.encodeSetBandsPayload(config).toHex()
+            }
             _state.update {
                 it.copy(
-                    activePresetId = GaiaConstants.CUSTOM_EQ_PRESET_ID,
-                    statusMessage = "Demo PEQ encoded (${hex.take(26)}…)",
+                    activePresetId = if (isJbl) 230 else GaiaConstants.CUSTOM_EQ_PRESET_ID,
+                    statusMessage = "Demo ${if (isJbl) "JBL P3 0x41" else "GAIA 0x3F"} encoded (${hex.take(26)}…)",
                 )
             }
             return
         }
         scope.launch {
-            _state.update { it.copy(isBusy = true, statusMessage = "Applying 5-band PEQ…") }
-            // 1. Switch to custom preset 0x3F
-            transport.sendCommand(
-                featureId = GaiaConstants.Feature.MUSIC_PROCESSING,
-                commandId = GaiaConstants.MusicProcessingCmd.SET_ACTIVE_PRESET,
-                payload = byteArrayOf(GaiaConstants.CUSTOM_EQ_PRESET_ID.toByte()),
-                expectResponse = false,
-            )
-            delay(120L)
-            // 2. Write Bluetrum 5-band PEQ payload (no ACK — verify by re-reading cmd 0x05)
-            val payload = PeqCodec.encodeSetBandsPayload(config)
-            transport.sendCommand(
-                featureId = GaiaConstants.Feature.MUSIC_PROCESSING,
-                commandId = GaiaConstants.MusicProcessingCmd.SET_USER_BANDS_BLUETRUM,
-                payload = payload,
-                expectResponse = false,
-            )
-            delay(220L)
-            fetchPeqBands()
-            _state.update {
-                it.copy(
-                    isBusy = false,
-                    activePresetId = GaiaConstants.CUSTOM_EQ_PRESET_ID,
-                    statusMessage = "Custom PEQ applied & verified",
+            if (isJbl) {
+                _state.update { it.copy(isBusy = true, statusMessage = "Applying Custom EQ to JBL Tune 520BT…") }
+                val frame = JblProtocol3.encodeCustomEq(config)
+                jblTransport.sendFrame(frame, "JBL Custom EQ (0x41)")
+                _state.update {
+                    it.copy(
+                        isBusy = false,
+                        activePresetId = 230,
+                        statusMessage = "JBL Custom EQ sent (0x41)",
+                    )
+                }
+            } else {
+                _state.update { it.copy(isBusy = true, statusMessage = "Applying 5-band PEQ…") }
+                gaiaTransport.sendCommand(
+                    featureId = GaiaConstants.Feature.MUSIC_PROCESSING,
+                    commandId = GaiaConstants.MusicProcessingCmd.SET_ACTIVE_PRESET,
+                    payload = byteArrayOf(GaiaConstants.CUSTOM_EQ_PRESET_ID.toByte()),
+                    expectResponse = false,
                 )
+                delay(120L)
+                val payload = PeqCodec.encodeSetBandsPayload(config)
+                gaiaTransport.sendCommand(
+                    featureId = GaiaConstants.Feature.MUSIC_PROCESSING,
+                    commandId = GaiaConstants.MusicProcessingCmd.SET_USER_BANDS_BLUETRUM,
+                    payload = payload,
+                    expectResponse = false,
+                )
+                delay(220L)
+                fetchPeqBands()
+                _state.update {
+                    it.copy(
+                        isBusy = false,
+                        activePresetId = GaiaConstants.CUSTOM_EQ_PRESET_ID,
+                        statusMessage = "Custom PEQ applied & verified",
+                    )
+                }
             }
         }
     }
 
     fun setGainLevelLocal(level: GainLevel) {
-        _state.update { it.copy(gainLevel = level, statusMessage = "Gain set locally (probe Feature 0x0F in GAIA Lab to confirm hardware cmd)") }
+        _state.update { it.copy(gainLevel = level, statusMessage = "Gain set locally (probe Feature 0x0F in Protocol Lab)") }
     }
 
     fun setGameModeLocal(enabled: Boolean) {
@@ -326,16 +595,51 @@ class SpaceTravelRepository(private val transport: SppGaiaTransport) {
         _state.update { it.copy(dualDeviceEnabled = enabled) }
     }
 
-    fun sendRawGaiaCommand(featureId: Int, commandId: Int, payload: ByteArray) {
+    fun sendRawCommand(featureOrCmd: Int, commandId: Int, payload: ByteArray) {
+        val isJbl = _state.value.activeProfile == DeviceProfile.JBL_TUNE_520BT
+        if (isJbl) {
+            val raw = try {
+                JblProtocol3.frame(featureOrCmd, payload)
+            } catch (e: IllegalArgumentException) {
+                _state.update {
+                    it.copy(
+                        logs = listOf(
+                            GaiaLogEntry(System.currentTimeMillis(), "INFO", e.message ?: "Blocked command", "")
+                        ) + it.logs
+                    )
+                }
+                return
+            }
+            if (_state.value.connectionStatus != ConnectionStatus.CONNECTED) {
+                _state.update {
+                    it.copy(
+                        logs = listOf(
+                            GaiaLogEntry(
+                                System.currentTimeMillis(),
+                                "INFO",
+                                "Offline JBL P3 preview 0x%02X".format(featureOrCmd),
+                                raw.toHex(),
+                            )
+                        ) + it.logs
+                    )
+                }
+                return
+            }
+            scope.launch {
+                jblTransport.sendFrame(raw, "JBL Raw 0x%02X".format(featureOrCmd))
+            }
+            return
+        }
+
         if (_state.value.connectionStatus != ConnectionStatus.CONNECTED) {
-            val frame = GaiaFrame.command(featureId, commandId, payload)
+            val frame = GaiaFrame.command(featureOrCmd, commandId, payload)
             _state.update {
                 it.copy(
                     logs = listOf(
                         GaiaLogEntry(
                             System.currentTimeMillis(),
                             "INFO",
-                            "Offline preview F=0x%02X C=0x%02X".format(featureId, commandId),
+                            "Offline preview F=0x%02X C=0x%02X".format(featureOrCmd, commandId),
                             frame.toHexString(),
                         )
                     ) + it.logs
@@ -344,7 +648,7 @@ class SpaceTravelRepository(private val transport: SppGaiaTransport) {
             return
         }
         scope.launch {
-            transport.sendCommand(featureId, commandId, payload, expectResponse = true, timeoutMs = 2_500L)
+            gaiaTransport.sendCommand(featureOrCmd, commandId, payload, expectResponse = true, timeoutMs = 2_500L)
         }
     }
 }

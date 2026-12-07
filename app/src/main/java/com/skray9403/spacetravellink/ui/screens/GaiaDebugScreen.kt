@@ -31,7 +31,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.skray9403.spacetravellink.protocol.DeviceProfile
 import com.skray9403.spacetravellink.protocol.DeviceUiState
+import com.skray9403.spacetravellink.protocol.JblProtocol3
 import com.skray9403.spacetravellink.protocol.GaiaConstants
 import com.skray9403.spacetravellink.protocol.hexToByteArrayOrNull
 
@@ -48,7 +50,7 @@ fun GaiaDebugScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(top = 24.dp, bottom = 104.dp, start = 16.dp, end = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
@@ -60,9 +62,9 @@ fun GaiaDebugScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("GAIA v3 Raw Probe", style = MaterialTheme.typography.titleMedium)
+                    Text(if (state.activeProfile == DeviceProfile.JBL_TUNE_520BT) "JBL Protocol 3 Raw Probe" else "GAIA v3 Raw Probe", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Send any GAIA v3 command frame directly to verify DAC_GAIN (0x0F), ONEBRINGTWO (0x14), or VOICE (0x0E) on your earbuds.",
+                        if (state.activeProfile == DeviceProfile.JBL_TUNE_520BT) "Send Harman Protocol 3 frames (AA <cmd> <len> <payload>) over BLE GATT. Enter cmd in the first box; factory reset (0x95) is permanently blocked." else "Send any GAIA v3 command frame directly to verify DAC_GAIN (0x0F), ONEBRINGTWO (0x14), or VOICE (0x0E) on your earbuds.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -98,7 +100,7 @@ fun GaiaDebugScreen(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Send GAIA v3 Frame")
+                        Text(if (state.activeProfile == DeviceProfile.JBL_TUNE_520BT) "Send JBL P3 Frame" else "Send GAIA v3 Frame")
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         AssistChip(onClick = { onSendRaw(0x00, 0x01, ByteArray(0)) }, label = { Text("Features") })

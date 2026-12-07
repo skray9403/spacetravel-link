@@ -139,15 +139,26 @@ class SppGaiaTransport(private val context: Context) {
             null
         }
 
-        withContext(Dispatchers.IO) {
-            val bytes = frame.toRfcommBytes()
-            rfcomm.outputStream.write(bytes)
-            rfcomm.outputStream.flush()
-            emitLog(
-                "TX",
-                "F=0x%02X C=0x%02X (%d B)".format(featureId, commandId, payload.size),
-                bytes.toHex(),
-            )
+        val writeOk = withContext(Dispatchers.IO) {
+            try {
+                val bytes = frame.toRfcommBytes()
+                rfcomm.outputStream.write(bytes)
+                rfcomm.outputStream.flush()
+                emitLog(
+                    "TX",
+                    "F=0x%02X C=0x%02X (%d B)".format(featureId, commandId, payload.size),
+                    bytes.toHex(),
+                )
+                true
+            } catch (e: IOException) {
+                emitLog("INFO", "SPP write dropped: ${e.message}", "")
+                disconnect()
+                false
+            }
+        }
+        if (!writeOk) {
+            pendingResponses.remove(key)
+            return null
         }
 
         if (deferred == null) return null

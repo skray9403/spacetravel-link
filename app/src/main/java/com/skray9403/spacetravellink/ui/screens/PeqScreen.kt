@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import com.skray9403.spacetravellink.protocol.DeviceProfile
 import com.skray9403.spacetravellink.protocol.DeviceUiState
 import com.skray9403.spacetravellink.protocol.EqFilterType
 import com.skray9403.spacetravellink.protocol.PeqBand
@@ -79,7 +80,7 @@ fun PeqScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(top = 72.dp, bottom = 104.dp, start = 16.dp, end = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // Frequency Response Canvas
@@ -253,7 +254,7 @@ fun PeqScreen(
                 ) {
                     Icon(Icons.Rounded.Check, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Apply Custom PEQ to Earbuds (0x3F)")
+                    Text(if (state.activeProfile == DeviceProfile.JBL_TUNE_520BT) "Apply Custom EQ to JBL 520BT (P3 0x41)" else "Apply Custom PEQ to Earbuds (0x3F)")
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),

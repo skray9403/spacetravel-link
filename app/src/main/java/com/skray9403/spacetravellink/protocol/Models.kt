@@ -2,6 +2,17 @@ package com.skray9403.spacetravellink.protocol
 
 import androidx.compose.runtime.Immutable
 
+enum class DeviceProfile(val displayName: String, val shortLabel: String, val protocolLabel: String) {
+    MOONDROP_SPACE_TRAVEL_2("MOONDROP Space Travel 2", "Space Travel 2", "GAIA v3 · SPP"),
+    JBL_TUNE_520BT("JBL Tune 520BT", "JBL Tune 520BT", "Harman P3 · BLE GATT"),
+}
+
+enum class JblSmartAudioMode(val label: String, val detail: String, val bitrate: Int, val bitpool: Int, val latencyMs: Int) {
+    NORMAL("Normal", "197 kbps · 120 ms", 197, 46, 120),
+    AUDIO("Audio", "256 kbps · 120 ms", 256, 46, 120),
+    VIDEO("Video", "197 kbps · 90 ms", 197, 46, 90),
+}
+
 enum class AncMode(val getByte: Int, val setBitmask: Byte, val label: String) {
     OFF(getByte = 0x00, setBitmask = 0x01, label = "Off"),
     ANC(getByte = 0x01, setBitmask = 0x02, label = "ANC"),
@@ -52,9 +63,18 @@ data class PeqConfiguration(
 data class EqPreset(
     val id: Int,
     val name: String,
-    val isCustom: Boolean = (id == GaiaConstants.CUSTOM_EQ_PRESET_ID),
+    val isCustom: Boolean = (id == GaiaConstants.CUSTOM_EQ_PRESET_ID || id == 230),
 ) {
     companion object {
+        fun moondropPresets(): List<EqPreset> = listOf(
+            EqPreset(0, "Reference"),
+            EqPreset(1, "Basshead"),
+            EqPreset(2, "Monitor"),
+            EqPreset(3, "Vocal"),
+            EqPreset(4, "Smooth"),
+            EqPreset(GaiaConstants.CUSTOM_EQ_PRESET_ID, "Custom PEQ", isCustom = true),
+        )
+
         fun defaultNameForId(id: Int): String = when (id) {
             0 -> "Reference"
             1 -> "Basshead"
@@ -72,6 +92,7 @@ data class BatteryState(
     val leftPercent: Int? = null,
     val rightPercent: Int? = null,
     val casePercent: Int? = null,
+    val headsetPercent: Int? = null,
 )
 
 @Immutable
@@ -112,27 +133,27 @@ data class GaiaLogEntry(
 
 @Immutable
 data class DeviceUiState(
+    val activeProfile: DeviceProfile = DeviceProfile.MOONDROP_SPACE_TRAVEL_2,
     val connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
-    val deviceName: String = "MOONDROP Space Travel 2",
+    val deviceName: String = DeviceProfile.MOONDROP_SPACE_TRAVEL_2.displayName,
     val deviceAddress: String = "",
     val apiVersion: String = "—",
     val supportedFeatures: List<Pair<Int, Int>> = emptyList(),
     val battery: BatteryState = BatteryState(),
     val ancMode: AncMode = AncMode.OFF,
     val ancCycleConfig: AncCycleConfig = AncCycleConfig(),
-    val presets: List<EqPreset> = listOf(
-        EqPreset(0, "Reference"),
-        EqPreset(1, "Basshead"),
-        EqPreset(2, "Monitor"),
-        EqPreset(3, "Vocal"),
-        EqPreset(4, "Smooth"),
-        EqPreset(GaiaConstants.CUSTOM_EQ_PRESET_ID, "Custom PEQ", isCustom = true),
-    ),
+    val presets: List<EqPreset> = EqPreset.moondropPresets(),
     val activePresetId: Int = 0,
     val peq: PeqConfiguration = PeqConfiguration(),
     val gainLevel: GainLevel = GainLevel.MEDIUM,
     val gameModeEnabled: Boolean = false,
     val dualDeviceEnabled: Boolean = false,
+    // JBL Tune 520BT (Harman Protocol 3) controls
+    val jblVoiceAwareLevel: Int = 0,
+    val jblSmartAudioMode: JblSmartAudioMode = JblSmartAudioMode.NORMAL,
+    val jblVoicePromptsEnabled: Boolean = true,
+    val jblAutoPowerOffEnabled: Boolean = true,
+    val jblAutoPowerOffMinutes: Int = 30,
     val isBusy: Boolean = false,
     val statusMessage: String? = null,
     val logs: List<GaiaLogEntry> = emptyList(),
