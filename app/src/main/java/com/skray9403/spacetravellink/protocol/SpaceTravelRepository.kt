@@ -404,7 +404,6 @@ class SpaceTravelRepository(
         fetchEqPresetsAndActive()
         fetchPeqBands()
         fetchDacGain()
-        fetchMultipoint()
 
         _state.update { it.copy(isBusy = false, statusMessage = "Synced with earbuds") }
     }
@@ -649,19 +648,8 @@ class SpaceTravelRepository(
             return
         }
         _state.update { it.copy(dualDeviceEnabled = enabled) }
-        if (_state.value.connectionStatus != ConnectionStatus.CONNECTED) return
-        scope.launch {
-            gaiaTransport.sendCommand(
-                featureId = GaiaConstants.Feature.ONEBRINGTWO,
-                commandId = GaiaConstants.MultipointCmd.SET_MULTIPOINT,
-                payload = byteArrayOf(if (enabled) 0x01 else 0x00),
-                expectResponse = true,
-            )
-            delay(150L)
-            fetchMultipoint()
-            _state.update {
-                it.copy(statusMessage = "Dual-Device Multipoint → ${if (it.dualDeviceEnabled) "On" else "Off"}")
-            }
+        _state.update {
+            it.copy(statusMessage = "Space Travel 2 v1.6.0 manages multipoint in firmware (0x14 drops SPP)")
         }
     }
 

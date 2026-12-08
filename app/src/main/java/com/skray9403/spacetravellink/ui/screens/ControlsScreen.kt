@@ -216,7 +216,7 @@ fun ControlsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Dual-Device Multipoint", style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "GAIA 0x14 ONEBRINGTWO (GET 0x01 / SET 0x02) · Phone + laptop simultaneously",
+                                    "Firmware-managed on Space Travel 2 v1.6.0 (sending GAIA 0x14 closes SPP)",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
