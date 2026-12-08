@@ -6,7 +6,6 @@ import android.media.AudioTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,10 +23,9 @@ enum class FinderChannel(val label: String) {
 
 /**
  * Zero-idle-overhead stereo locator chirp generator (Find My Earbuds).
- * Allocates an AudioTrack only while actively ringing and releases it immediately on stop.
+ * Uses caller's CoroutineScope and allocates AudioTrack only while actively ringing.
  */
 class EarbudFinderPlayer {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var playJob: Job? = null
 
     private val _isRinging = MutableStateFlow(false)
@@ -36,12 +34,12 @@ class EarbudFinderPlayer {
     private val _activeChannel = MutableStateFlow(FinderChannel.BOTH)
     val activeChannel: StateFlow<FinderChannel> = _activeChannel.asStateFlow()
 
-    fun start(channel: FinderChannel, maxDurationSeconds: Int = 30) {
+    fun start(scope: CoroutineScope, channel: FinderChannel, maxDurationSeconds: Int = 30) {
         stop()
         _activeChannel.value = channel
         _isRinging.value = true
 
-        playJob = scope.launch {
+        playJob = scope.launch(Dispatchers.Default) {
             val sampleRate = 44_100
             val minBuf = AudioTrack.getMinBufferSize(
                 sampleRate,
@@ -69,8 +67,6 @@ class EarbudFinderPlayer {
 
             val leftGain = if (channel == FinderChannel.RIGHT) 0f else 1f
             val rightGain = if (channel == FinderChannel.LEFT) 0f else 1f
-
-            // 100 ms stereo chunk
             val framesPerChunk = sampleRate / 10
             val pcm = ShortArray(framesPerChunk * 2)
             var globalSample = 0L
@@ -81,9 +77,7 @@ class EarbudFinderPlayer {
                 while (isActive && globalSample < maxSamples) {
                     for (i in 0 until framesPerChunk) {
                         val t = (globalSample + i).toDouble() / sampleRate
-                        // Gentle 6-second ramp from 35% to 100% for ear safety
                         val ramp = min(1.0, 0.35 + (t / 6.0) * 0.65)
-                        // Rhythmic dual-beep pattern every 0.8s: two 110ms chirps + silence
                         val cyclePos = t % 0.80
                         val env = when {
                             cyclePos < 0.11 -> sin(PI * (cyclePos / 0.11))
@@ -109,8 +103,7 @@ class EarbudFinderPlayer {
                     track.pause()
                     track.flush()
                     track.release()
-                } catch (_: Throwable) {
-                }
+                } catch (_: Throwable) {}
                 _isRinging.value = false
             }
         }

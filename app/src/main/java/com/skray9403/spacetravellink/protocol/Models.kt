@@ -4,7 +4,26 @@ import androidx.compose.runtime.Immutable
 
 enum class DeviceProfile(val displayName: String, val shortLabel: String, val protocolLabel: String) {
     MOONDROP_SPACE_TRAVEL_2("MOONDROP Space Travel 2", "Space Travel 2", "GAIA v3 · SPP"),
-    JBL_TUNE_520BT("JBL Tune 520BT", "JBL Tune 520BT", "Harman P3 · BLE GATT"),
+    JBL_TUNE_520BT("JBL Tune 520BT", "JBL Tune 520BT", "Harman P3 · BLE GATT");
+
+    companion object {
+        fun isJblName(name: String): Boolean =
+            name.contains("jbl", ignoreCase = true) ||
+                name.contains("520bt", ignoreCase = true) ||
+                name.contains("720bt", ignoreCase = true)
+
+        fun isMoondropName(name: String): Boolean =
+            name.contains("space travel", ignoreCase = true) ||
+                name.contains("moondrop", ignoreCase = true)
+
+        fun isSupportedName(name: String): Boolean = isMoondropName(name) || isJblName(name)
+
+        fun detectFromName(name: String, fallback: DeviceProfile): DeviceProfile = when {
+            isJblName(name) -> JBL_TUNE_520BT
+            isMoondropName(name) -> MOONDROP_SPACE_TRAVEL_2
+            else -> fallback
+        }
+    }
 }
 
 enum class JblSmartAudioMode(val label: String, val detail: String, val bitrate: Int, val bitpool: Int, val latencyMs: Int) {
@@ -46,16 +65,18 @@ data class PeqBand(
 data class PeqConfiguration(
     val preGainDb: Float = 0f,
     val autoPreGain: Boolean = true,
-    val bands: List<PeqBand> = defaultBands(),
+    val bands: List<PeqBand> = DEFAULT_BANDS,
 ) {
     companion object {
-        fun defaultBands(): List<PeqBand> = listOf(
+        val DEFAULT_BANDS: List<PeqBand> = listOf(
             PeqBand(0, 20, 0.707f, EqFilterType.PEAKING, 0f),
             PeqBand(1, 200, 0.707f, EqFilterType.PEAKING, 0f),
             PeqBand(2, 2000, 0.707f, EqFilterType.PEAKING, 0f),
             PeqBand(3, 12000, 0.707f, EqFilterType.PEAKING, 0f),
             PeqBand(4, 20000, 0.707f, EqFilterType.PEAKING, 0f),
         )
+
+        fun defaultBands(): List<PeqBand> = DEFAULT_BANDS
     }
 }
 
@@ -66,12 +87,14 @@ data class EqPreset(
     val isCustom: Boolean = (id == GaiaConstants.CUSTOM_EQ_PRESET_ID || id == 230),
 ) {
     companion object {
-        fun moondropPresets(): List<EqPreset> = listOf(
+        val MOONDROP_PRESETS: List<EqPreset> = listOf(
             EqPreset(0, "Reference"),
             EqPreset(1, "Bass+"),
             EqPreset(2, "Bass-"),
             EqPreset(GaiaConstants.CUSTOM_EQ_PRESET_ID, "Custom PEQ", isCustom = true),
         )
+
+        fun moondropPresets(): List<EqPreset> = MOONDROP_PRESETS
 
         fun defaultNameForId(id: Int): String = when (id) {
             0 -> "Reference"
@@ -89,7 +112,6 @@ data class EqPreset(
 data class BatteryState(
     val leftPercent: Int? = null,
     val rightPercent: Int? = null,
-    val casePercent: Int? = null,
     val headsetPercent: Int? = null,
 )
 
@@ -174,7 +196,7 @@ enum class ConnectionStatus {
 @Immutable
 data class GaiaLogEntry(
     val timestampMs: Long,
-    val direction: String, // "TX" or "RX" or "INFO"
+    val direction: String,
     val summary: String,
     val hex: String,
 )
@@ -186,18 +208,16 @@ data class DeviceUiState(
     val deviceName: String = DeviceProfile.MOONDROP_SPACE_TRAVEL_2.displayName,
     val deviceAddress: String = "",
     val connectedDevices: List<PairedBluetoothDevice> = emptyList(),
-    val apiVersion: String = "—",
     val supportedFeatures: List<Pair<Int, Int>> = emptyList(),
     val battery: BatteryState = BatteryState(),
     val ancMode: AncMode = AncMode.OFF,
     val ancCycleConfig: AncCycleConfig = AncCycleConfig(),
-    val presets: List<EqPreset> = EqPreset.moondropPresets(),
+    val presets: List<EqPreset> = EqPreset.MOONDROP_PRESETS,
     val activePresetId: Int = 0,
     val peq: PeqConfiguration = PeqConfiguration(),
     val gainLevel: GainLevel = GainLevel.MEDIUM,
     val gameModeEnabled: Boolean = false,
     val dualDeviceEnabled: Boolean = false,
-    // JBL Tune 520BT (Harman Protocol 3) controls
     val jblVoiceAwareLevel: Int = 0,
     val jblSmartAudioMode: JblSmartAudioMode = JblSmartAudioMode.NORMAL,
     val jblVoicePromptsEnabled: Boolean = true,
@@ -207,5 +227,4 @@ data class DeviceUiState(
     val jblLrBalanceLevel: Int = 100,
     val isBusy: Boolean = false,
     val statusMessage: String? = null,
-    val logs: List<GaiaLogEntry> = emptyList(),
 )

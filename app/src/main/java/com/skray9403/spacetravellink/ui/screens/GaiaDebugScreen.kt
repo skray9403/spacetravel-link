@@ -33,14 +33,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.skray9403.spacetravellink.protocol.DeviceProfile
 import com.skray9403.spacetravellink.protocol.DeviceUiState
-import com.skray9403.spacetravellink.protocol.JblProtocol3
 import com.skray9403.spacetravellink.protocol.GaiaConstants
+import com.skray9403.spacetravellink.protocol.GaiaLogEntry
 import com.skray9403.spacetravellink.protocol.hexToByteArrayOrNull
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GaiaDebugScreen(
     state: DeviceUiState,
+    logs: List<GaiaLogEntry>,
     onSendRaw: (Int, Int, ByteArray) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -136,10 +137,10 @@ fun GaiaDebugScreen(
         }
 
         item {
-            Text("Packet Trace (${state.logs.size})", style = MaterialTheme.typography.titleMedium)
+            Text("Packet Trace (${logs.size})", style = MaterialTheme.typography.titleMedium)
         }
 
-        items(state.logs) { log ->
+        items(logs) { log ->
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,

@@ -17,7 +17,7 @@ data class GaiaFrame(
     val featureId: Int,
     val packetType: Int,
     val commandId: Int,
-    val payload: ByteArray = ByteArray(0),
+    val payload: ByteArray = EMPTY_BYTES,
     val version: Byte = GaiaConstants.PROTOCOL_VERSION_REQUEST,
     val flags: Byte = GaiaConstants.FLAGS_NONE,
 ) {
@@ -36,7 +36,7 @@ data class GaiaFrame(
         val cw = commandWord
         out[6] = ((cw ushr 8) and 0xFF).toByte()
         out[7] = (cw and 0xFF).toByte()
-        payload.copyInto(out, destinationOffset = 8)
+        if (payload.isNotEmpty()) payload.copyInto(out, destinationOffset = 8)
         return out
     }
 
@@ -62,63 +62,66 @@ data class GaiaFrame(
     }
 
     companion object {
+        val EMPTY_BYTES = ByteArray(0)
+
         fun command(
             featureId: Int,
             commandId: Int,
-            payload: ByteArray = ByteArray(0),
+            payload: ByteArray = EMPTY_BYTES,
         ): GaiaFrame = GaiaFrame(
             featureId = featureId,
             packetType = GaiaConstants.TYPE_COMMAND,
             commandId = commandId,
             payload = payload,
         )
-
-        fun decodeCommandWord(word: Int): Triple<Int, Int, Int> {
-            val feature = (word ushr 9) and 0x7F
-            val type = (word ushr 7) and 0x03
-            val cmd = word and 0x7F
-            return Triple(feature, type, cmd)
-        }
     }
 }
 
 /**
- * Incremental RFCOMM stream parser for GAIA v3 frames (handles v3/v4 headers and optional checksum).
+ * Incremental RFCOMM stream parser for GAIA v3 frames with a zero-copy fast path
+ * when complete frames arrive without partial leftovers.
  */
 class GaiaStreamParser {
-    private val buffer = ByteArrayOutputStream()
+    private val leftover = ByteArrayOutputStream(64)
 
-    fun feed(chunk: ByteArray, length: Int = chunk.size): List<GaiaFrame> {
-        buffer.write(chunk, 0, length)
-        val raw = buffer.toByteArray()
-        val frames = mutableListOf<GaiaFrame>()
+    fun feed(chunk: ByteArray, length: Int = chunk.size, onFrame: (GaiaFrame) -> Unit) {
+        val raw: ByteArray
+        val size: Int
+        if (leftover.size() == 0) {
+            raw = chunk
+            size = length
+        } else {
+            leftover.write(chunk, 0, length)
+            raw = leftover.toByteArray()
+            size = raw.size
+            leftover.reset()
+        }
+
         var offset = 0
-
-        while (offset < raw.size) {
+        while (offset < size) {
             if (raw[offset] != GaiaConstants.SOF) {
                 offset++
                 continue
             }
-            if (raw.size - offset < 8) break
+            if (size - offset < 8) break
 
             val ver = raw[offset + 1]
             val flags = raw[offset + 2]
             val payloadLen = raw[offset + 3].toInt() and 0xFF
             val hasChecksum = (flags.toInt() and 0x01) != 0
             val totalLen = 8 + payloadLen + if (hasChecksum) 1 else 0
-            if (raw.size - offset < totalLen) break
+            if (size - offset < totalLen) break
 
             val vendorId = ((raw[offset + 4].toInt() and 0xFF) shl 8) or (raw[offset + 5].toInt() and 0xFF)
             val cmdWord = ((raw[offset + 6].toInt() and 0xFF) shl 8) or (raw[offset + 7].toInt() and 0xFF)
-            val (feature, type, cmd) = GaiaFrame.decodeCommandWord(cmdWord)
-            val payload = raw.copyOfRange(offset + 8, offset + 8 + payloadLen)
+            val payload = if (payloadLen == 0) GaiaFrame.EMPTY_BYTES else raw.copyOfRange(offset + 8, offset + 8 + payloadLen)
 
-            frames.add(
+            onFrame(
                 GaiaFrame(
                     vendorId = vendorId,
-                    featureId = feature,
-                    packetType = type,
-                    commandId = cmd,
+                    featureId = (cmdWord ushr 9) and 0x7F,
+                    packetType = (cmdWord ushr 7) and 0x03,
+                    commandId = cmdWord and 0x7F,
                     payload = payload,
                     version = ver,
                     flags = flags,
@@ -127,21 +130,35 @@ class GaiaStreamParser {
             offset += totalLen
         }
 
-        buffer.reset()
-        if (offset < raw.size) {
-            buffer.write(raw, offset, raw.size - offset)
+        if (offset < size) {
+            leftover.write(raw, offset, size - offset)
         }
-        return frames
     }
 }
 
-fun ByteArray.toHex(): String = joinToString(" ") { "%02X".format(it) }
+private val HEX_CHARS = "0123456789ABCDEF".toCharArray()
+
+fun ByteArray.toHex(): String {
+    if (isEmpty()) return ""
+    val out = CharArray(size * 3 - 1)
+    for (i in indices) {
+        val v = this[i].toInt() and 0xFF
+        val p = i * 3
+        out[p] = HEX_CHARS[v ushr 4]
+        out[p + 1] = HEX_CHARS[v and 0x0F]
+        if (i + 1 < size) out[p + 2] = ' '
+    }
+    return String(out)
+}
 
 fun String.hexToByteArrayOrNull(): ByteArray? {
-    val clean = replace(Regex("[^0-9a-fA-F]"), "")
-    if (clean.isEmpty()) return ByteArray(0)
-    if (clean.length % 2 != 0) return null
-    return ByteArray(clean.length / 2) { i ->
-        clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+    val hex = StringBuilder(length)
+    for (ch in this) {
+        if (ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F') hex.append(ch)
+    }
+    if (hex.isEmpty()) return GaiaFrame.EMPTY_BYTES
+    if (hex.length and 1 != 0) return null
+    return ByteArray(hex.length / 2) { i ->
+        ((Character.digit(hex[i * 2], 16) shl 4) or Character.digit(hex[i * 2 + 1], 16)).toByte()
     }
 }

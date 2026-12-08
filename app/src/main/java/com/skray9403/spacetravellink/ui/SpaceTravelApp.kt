@@ -2,7 +2,6 @@ package com.skray9403.spacetravellink.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -64,6 +64,11 @@ fun SpaceTravelApp(
     var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
     val context = LocalContext.current
 
+    DisposableEffect(isLabOpen) {
+        vm.setLoggingEnabled(isLabOpen)
+        onDispose { vm.setLoggingEnabled(false) }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) { vm.autoDetectAndConnect() }
@@ -82,18 +87,14 @@ fun SpaceTravelApp(
     }
 
     LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val needed = listOf(
-                Manifest.permission.BLUETOOTH_CONNECT,
-                Manifest.permission.BLUETOOTH_SCAN,
-            ).filter {
-                ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
-            }
-            if (needed.isNotEmpty()) {
-                permissionLauncher.launch(needed.toTypedArray())
-            } else {
-                vm.autoDetectAndConnect()
-            }
+        val needed = listOf(
+            Manifest.permission.BLUETOOTH_CONNECT,
+            Manifest.permission.BLUETOOTH_SCAN,
+        ).filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (needed.isNotEmpty()) {
+            permissionLauncher.launch(needed.toTypedArray())
         } else {
             vm.autoDetectAndConnect()
         }
@@ -106,7 +107,6 @@ fun SpaceTravelApp(
             }
             isLabOpen = false
         } catch (_: CancellationException) {
-            // Cancelled gesture
         } finally {
             predictiveBackProgress = 0f
         }
@@ -121,7 +121,6 @@ fun SpaceTravelApp(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
-        // Underlay root tabs (visible live during predictive back from Protocol Lab)
         if (!isLabOpen || predictiveBackProgress > 0.002f) {
             val p = predictiveBackProgress
             val e = 1f - (1f - p).pow(1.45f)
@@ -196,7 +195,6 @@ fun SpaceTravelApp(
             }
         }
 
-        // Foreground Protocol Lab sub-page with Material 3 Shared Axis X entrance + live 1:1 predictive back
         AnimatedVisibility(
             visible = isLabOpen,
             enter = slideInHorizontally(animationSpec = spatialOffsetSpec) { it / 5 } +
@@ -206,6 +204,7 @@ fun SpaceTravelApp(
                 fadeOut(animationSpec = effectsSpec) +
                 scaleOut(targetScale = 0.96f, animationSpec = spatialFloatSpec),
         ) {
+            val logs by vm.logs.collectAsStateWithLifecycle()
             val p = predictiveBackProgress
             val e = 1f - (1f - p).pow(1.45f)
             val corner = min(28f, e * 32f).dp
@@ -224,12 +223,12 @@ fun SpaceTravelApp(
             ) {
                 GaiaDebugScreen(
                     state = state,
+                    logs = logs,
                     onSendRaw = vm::sendRawGaia,
                 )
             }
         }
 
-        // Solid Material 3 Expressive Top Chrome (Device Dropdown + Protocol Lab)
         FloatingPillTopChrome(
             status = state.connectionStatus,
             activeProfile = state.activeProfile,
@@ -244,7 +243,6 @@ fun SpaceTravelApp(
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
-        // Tight, Symmetrical ADNS-style Floating Bottom Dock
         MorphingBottomDock(
             selectedTab = selectedTab,
             isLabOpen = isLabOpen,

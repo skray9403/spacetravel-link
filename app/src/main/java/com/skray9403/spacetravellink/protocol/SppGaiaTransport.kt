@@ -9,10 +9,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -23,57 +19,48 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Bluetooth Classic SPP (RFCOMM) transport for Qualcomm GAIA v3 frames.
+ * Zero-overhead Bluetooth Classic SPP (RFCOMM) transport for Qualcomm GAIA v3 frames.
+ * Shares the repository CoroutineScope and only formats debug logs when Protocol Lab is open.
  */
-class SppGaiaTransport(private val context: Context) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+class SppGaiaTransport(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val onNotification: (GaiaFrame) -> Unit,
+    private val isLoggingEnabled: () -> Boolean,
+    private val onLog: (GaiaLogEntry) -> Unit,
+) {
     private val writeMutex = Mutex()
     private val pendingResponses = ConcurrentHashMap<Int, CompletableDeferred<GaiaFrame>>()
 
-    private var socket: BluetoothSocket? = null
+    @Volatile private var socket: BluetoothSocket? = null
     private var readerJob: Job? = null
 
-    private val _incomingFrames = MutableSharedFlow<GaiaFrame>(extraBufferCapacity = 64)
-    val incomingFrames: SharedFlow<GaiaFrame> = _incomingFrames.asSharedFlow()
-
-    private val _logs = MutableSharedFlow<GaiaLogEntry>(extraBufferCapacity = 128)
-    val logs: SharedFlow<GaiaLogEntry> = _logs.asSharedFlow()
-
-    private fun adapter(): BluetoothAdapter? {
-        val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-        return manager?.adapter
-    }
+    private fun adapter(): BluetoothAdapter? =
+        (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
 
     @SuppressLint("MissingPermission")
     fun listConnectedSupportedDevices(): List<PairedBluetoothDevice> {
         val bonded = try { adapter()?.bondedDevices ?: emptySet() } catch (_: Exception) { emptySet() }
-        val connected = mutableListOf<PairedBluetoothDevice>()
+        val connected = ArrayList<PairedBluetoothDevice>(2)
         for (dev in bonded) {
             val name = dev.name ?: continue
-            val supported = name.contains("space travel", ignoreCase = true) ||
-                name.contains("moondrop", ignoreCase = true) ||
-                name.contains("jbl", ignoreCase = true) ||
-                name.contains("520bt", ignoreCase = true) ||
-                name.contains("720bt", ignoreCase = true)
-            if (!supported) continue
+            if (!DeviceProfile.isSupportedName(name)) continue
             val isAclConnected = try {
-                val method = dev.javaClass.getMethod("isConnected")
-                (method.invoke(dev) as? Boolean) == true
+                (dev.javaClass.getMethod("isConnected").invoke(dev) as? Boolean) == true
             } catch (_: Exception) {
                 false
             }
-            if (isAclConnected) {
-                connected.add(PairedBluetoothDevice(name = name, address = dev.address))
-            }
+            if (isAclConnected) connected.add(PairedBluetoothDevice(name = name, address = dev.address))
         }
         return connected.distinctBy { it.address }
     }
 
+    @SuppressLint("MissingPermission")
     fun listPairedDevices(): List<PairedBluetoothDevice> {
-        val bonded = adapter()?.bondedDevices ?: return emptyList()
+        val bonded = try { adapter()?.bondedDevices ?: emptySet() } catch (_: Exception) { emptySet() }
         return bonded
             .map { PairedBluetoothDevice(name = it.name ?: it.address, address = it.address) }
-            .sortedByDescending { it.name.contains("MOONDROP", ignoreCase = true) || it.name.contains("Space Travel", ignoreCase = true) }
+            .sortedByDescending { DeviceProfile.isSupportedName(it.name) }
     }
 
     @SuppressLint("MissingPermission")
@@ -81,16 +68,15 @@ class SppGaiaTransport(private val context: Context) {
         disconnect()
         val btAdapter = adapter() ?: return@withContext Result.failure(IllegalStateException("Bluetooth adapter unavailable"))
         try {
-            val device = btAdapter.getRemoteDevice(address)
-            val rfcomm = device.createRfcommSocketToServiceRecord(GaiaConstants.SPP_UUID)
+            val rfcomm = btAdapter.getRemoteDevice(address).createRfcommSocketToServiceRecord(GaiaConstants.SPP_UUID)
             btAdapter.cancelDiscovery()
             rfcomm.connect()
             socket = rfcomm
             startReaderLoop(rfcomm)
-            emitLog("INFO", "Connected SPP RFCOMM to $address", "")
+            logIfEnabled("INFO") { "Connected SPP RFCOMM to $address" to "" }
             Result.success(Unit)
         } catch (t: Throwable) {
-            emitLog("INFO", "Connect failed: ${t.message}", "")
+            logIfEnabled("INFO") { "Connect failed: ${t.message}" to "" }
             disconnect()
             Result.failure(t)
         }
@@ -101,56 +87,43 @@ class SppGaiaTransport(private val context: Context) {
         readerJob = null
         pendingResponses.values.forEach { it.cancel() }
         pendingResponses.clear()
-        try {
-            socket?.close()
-        } catch (_: IOException) {
-        }
+        try { socket?.close() } catch (_: IOException) {}
         socket = null
     }
-
-    val isConnected: Boolean
-        get() = socket?.isConnected == true
 
     private fun startReaderLoop(rfcomm: BluetoothSocket) {
         val parser = GaiaStreamParser()
         readerJob = scope.launch {
             val input = rfcomm.inputStream
-            val buf = ByteArray(1024)
+            val buf = ByteArray(512)
             try {
                 while (isActive) {
                     val read = input.read(buf)
                     if (read <= 0) break
-                    val frames = parser.feed(buf, read)
-                    for (frame in frames) {
-                        val key = (frame.featureId shl 8) or frame.commandId
-                        emitLog(
-                            "RX",
+                    parser.feed(buf, read) { frame ->
+                        logIfEnabled("RX") {
                             "F=0x%02X T=%d C=0x%02X (%d B)".format(
                                 frame.featureId, frame.packetType, frame.commandId, frame.payload.size
-                            ),
-                            frame.toHexString(),
-                        )
-                        if (frame.packetType == GaiaConstants.TYPE_RESPONSE || frame.packetType == GaiaConstants.TYPE_ERROR) {
-                            pendingResponses.remove(key)?.complete(frame)
+                            ) to frame.toHexString()
                         }
-                        _incomingFrames.tryEmit(frame)
+                        when (frame.packetType) {
+                            GaiaConstants.TYPE_RESPONSE, GaiaConstants.TYPE_ERROR -> {
+                                pendingResponses.remove((frame.featureId shl 8) or frame.commandId)?.complete(frame)
+                            }
+                            GaiaConstants.TYPE_NOTIFICATION -> onNotification(frame)
+                        }
                     }
                 }
             } catch (t: Throwable) {
-                if (isActive) {
-                    emitLog("INFO", "RFCOMM stream closed: ${t.message}", "")
-                }
+                if (isActive) logIfEnabled("INFO") { "RFCOMM stream closed: ${t.message}" to "" }
             }
         }
     }
 
-    /**
-     * Sends a GAIA v3 command and awaits its matching response (or null on timeout / no-ACK commands).
-     */
     suspend fun sendCommand(
         featureId: Int,
         commandId: Int,
-        payload: ByteArray = ByteArray(0),
+        payload: ByteArray = GaiaFrame.EMPTY_BYTES,
         expectResponse: Boolean = true,
         timeoutMs: Long = 2_000L,
     ): GaiaFrame? = writeMutex.withLock {
@@ -168,14 +141,12 @@ class SppGaiaTransport(private val context: Context) {
                 val bytes = frame.toRfcommBytes()
                 rfcomm.outputStream.write(bytes)
                 rfcomm.outputStream.flush()
-                emitLog(
-                    "TX",
-                    "F=0x%02X C=0x%02X (%d B)".format(featureId, commandId, payload.size),
-                    bytes.toHex(),
-                )
+                logIfEnabled("TX") {
+                    "F=0x%02X C=0x%02X (%d B)".format(featureId, commandId, payload.size) to bytes.toHex()
+                }
                 true
             } catch (e: IOException) {
-                emitLog("INFO", "SPP write dropped: ${e.message}", "")
+                logIfEnabled("INFO") { "SPP write dropped: ${e.message}" to "" }
                 disconnect()
                 false
             }
@@ -191,7 +162,9 @@ class SppGaiaTransport(private val context: Context) {
         }
     }
 
-    private fun emitLog(direction: String, summary: String, hex: String) {
-        _logs.tryEmit(GaiaLogEntry(System.currentTimeMillis(), direction, summary, hex))
+    private inline fun logIfEnabled(direction: String, build: () -> Pair<String, String>) {
+        if (!isLoggingEnabled()) return
+        val (summary, hex) = build()
+        onLog(GaiaLogEntry(System.currentTimeMillis(), direction, summary, hex))
     }
 }
