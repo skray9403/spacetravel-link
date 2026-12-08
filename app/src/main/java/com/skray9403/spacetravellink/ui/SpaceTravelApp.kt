@@ -232,6 +232,7 @@ fun SpaceTravelApp(
             isLabOpen = isLabOpen,
             onSelectDevice = vm::connect,
             onSelectProfile = vm::selectProfile,
+            onEnableDemo = vm::enableDemoMode,
             onOpenLab = { isLabOpen = true },
             modifier = Modifier.align(Alignment.TopCenter),
         )

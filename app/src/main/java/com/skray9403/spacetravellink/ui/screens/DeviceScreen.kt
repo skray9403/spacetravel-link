@@ -16,6 +16,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -30,9 +31,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BluetoothConnected
 import androidx.compose.material.icons.rounded.BluetoothDisabled
@@ -44,14 +47,14 @@ import androidx.compose.material.icons.rounded.NoiseAware
 import androidx.compose.material.icons.rounded.NoiseControlOff
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -76,7 +80,6 @@ import com.skray9403.spacetravellink.ui.components.ExpressiveButtonStyle
 import com.skray9403.spacetravellink.ui.components.ExpressiveMorphToggle
 import com.skray9403.spacetravellink.ui.components.ExpressivePillItem
 import com.skray9403.spacetravellink.ui.components.ExpressivePillSection
-import com.skray9403.spacetravellink.ui.components.ExpressiveScallopedBadge
 import com.skray9403.spacetravellink.ui.components.ExpressiveTagChip
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -105,14 +108,14 @@ fun DeviceScreen(
     val effectsFloat = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
     val floatAnim = rememberInfiniteTransition(label = "hero_float")
-    val st2FloatY by floatAnim.animateFloat(
-        initialValue = -3f,
-        targetValue = 3f,
+    val heroFloatY by floatAnim.animateFloat(
+        initialValue = -3.5f,
+        targetValue = 3.5f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2600),
+            animation = tween(durationMillis = 2800),
             repeatMode = RepeatMode.Reverse,
         ),
-        label = "st2_float_y",
+        label = "hero_float_y",
     )
 
     val pullState = rememberPullToRefreshState()
@@ -132,280 +135,335 @@ fun DeviceScreen(
         },
         modifier = modifier.fillMaxSize(),
     ) {
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentPadding = PaddingValues(top = 74.dp, bottom = 108.dp, start = 16.dp, end = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-
-        // Expressive Hero Showcase with smooth AnimatedContent cross-morph on profile switch
-        item {
-            ExpressivePillSection {
-                ExpressivePillItem(
-                    position = 0,
-                    totalCount = 2,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(top = 74.dp, bottom = 108.dp, start = 16.dp, end = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // 1st-Party Google Open-Air Studio Product Hero Showcase
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     AnimatedContent(
                         targetState = state.activeProfile,
                         transitionSpec = {
                             (fadeIn(effectsFloat) +
                                 scaleIn(initialScale = 0.92f, animationSpec = spatialFloat) +
-                                slideInVertically(spatialOffset) { it / 10 }) togetherWith
+                                slideInVertically(spatialOffset) { it / 12 }) togetherWith
                                 (fadeOut(effectsFloat) +
                                     scaleOut(targetScale = 0.92f, animationSpec = spatialFloat) +
-                                    slideOutVertically(spatialOffset) { -it / 10 })
+                                    slideOutVertically(spatialOffset) { -it / 12 })
                         },
-                        label = "hero_profile_switch",
+                        label = "hero_product_showcase",
                     ) { profile ->
                         val profileIsJbl = profile == DeviceProfile.JBL_TUNE_520BT
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            if (profileIsJbl) {
-                                ExpressiveScallopedBadge(
-                                    icon = Icons.Rounded.Headphones,
-                                    contentDescription = "JBL Tune 520BT wireless on-ear headphones",
-                                    isActive = isLiveOrDemo,
-                                )
-                                Spacer(Modifier.height(10.dp))
-                            } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(216.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 Image(
-                                    painter = painterResource(R.drawable.hero_st2_open),
-                                    contentDescription = "Space Travel 2 earbuds and charging case",
+                                    painter = painterResource(
+                                        if (profileIsJbl) R.drawable.hero_jbl_520bt else R.drawable.hero_st2_real,
+                                    ),
+                                    contentDescription = if (profileIsJbl) {
+                                        "JBL Tune 520BT wireless on-ear headphones"
+                                    } else {
+                                        "MOONDROP Space Travel 2 earbuds and charging case"
+                                    },
+                                    contentScale = ContentScale.Fit,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(152.dp)
+                                        .fillMaxWidth(0.84f)
+                                        .height(if (profileIsJbl) 208.dp else 196.dp)
                                         .graphicsLayer {
-                                            translationY = if (isLiveOrDemo) st2FloatY else 0f
+                                            translationY = if (isLiveOrDemo) heroFloatY else 0f
+                                            alpha = if (isLiveOrDemo || isConnecting) 1f else 0.78f
                                         },
                                 )
-                                Spacer(Modifier.height(4.dp))
                             }
+
+                            Spacer(Modifier.height(8.dp))
 
                             Text(
                                 text = profile.displayName,
-                                style = MaterialTheme.typography.headlineMedium,
+                                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
-                            Spacer(Modifier.height(6.dp))
+                        }
+                    }
 
-                            val statusBg by animateColorAsState(
-                                targetValue = when (state.connectionStatus) {
-                                    ConnectionStatus.CONNECTED -> MaterialTheme.colorScheme.secondaryContainer
-                                    ConnectionStatus.DEMO -> MaterialTheme.colorScheme.tertiaryContainer
-                                    ConnectionStatus.CONNECTING -> MaterialTheme.colorScheme.primaryContainer
-                                    ConnectionStatus.DISCONNECTED -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                },
-                                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                                label = "status_pill_bg",
-                            )
-                            val statusFg by animateColorAsState(
-                                targetValue = when (state.connectionStatus) {
-                                    ConnectionStatus.CONNECTED -> MaterialTheme.colorScheme.onSecondaryContainer
-                                    ConnectionStatus.DEMO -> MaterialTheme.colorScheme.onTertiaryContainer
-                                    ConnectionStatus.CONNECTING -> MaterialTheme.colorScheme.onPrimaryContainer
-                                    ConnectionStatus.DISCONNECTED -> MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                                label = "status_pill_fg",
-                            )
+                    Spacer(Modifier.height(8.dp))
 
+                    val statusBg by animateColorAsState(
+                        targetValue = when (state.connectionStatus) {
+                            ConnectionStatus.CONNECTED -> MaterialTheme.colorScheme.secondaryContainer
+                            ConnectionStatus.DEMO -> MaterialTheme.colorScheme.tertiaryContainer
+                            ConnectionStatus.CONNECTING -> MaterialTheme.colorScheme.primaryContainer
+                            ConnectionStatus.DISCONNECTED -> MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        label = "status_pill_bg",
+                    )
+                    val statusFg by animateColorAsState(
+                        targetValue = when (state.connectionStatus) {
+                            ConnectionStatus.CONNECTED -> MaterialTheme.colorScheme.onSecondaryContainer
+                            ConnectionStatus.DEMO -> MaterialTheme.colorScheme.onTertiaryContainer
+                            ConnectionStatus.CONNECTING -> MaterialTheme.colorScheme.onPrimaryContainer
+                            ConnectionStatus.DISCONNECTED -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        label = "status_pill_fg",
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = statusBg,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (isConnecting) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(13.dp),
+                                        strokeWidth = 2.dp,
+                                        color = statusFg,
+                                    )
+                                }
+                                Text(
+                                    text = state.statusMessage
+                                        ?: when (state.connectionStatus) {
+                                            ConnectionStatus.CONNECTED -> "Connected"
+                                            ConnectionStatus.CONNECTING -> "Connecting…"
+                                            ConnectionStatus.DEMO -> "Demo Mode"
+                                            ConnectionStatus.DISCONNECTED -> "Not connected"
+                                        },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = statusFg,
+                                )
+                            }
+                        }
+
+                        if (isConnected) {
                             Surface(
+                                onClick = onDisconnect,
                                 shape = CircleShape,
-                                color = statusBg,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
-                                    if (isConnecting) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(14.dp),
-                                            strokeWidth = 2.dp,
-                                            color = statusFg,
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.BluetoothDisabled,
+                                        contentDescription = "Disconnect",
+                                        modifier = Modifier.size(14.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                     Text(
-                                        text = state.statusMessage
-                                            ?: state.connectionStatus.name.lowercase().replaceFirstChar { it.uppercase() },
+                                        text = "Disconnect",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = statusFg,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
                         }
                     }
-                }
 
-                ExpressivePillItem(
-                    position = 1,
-                    totalCount = 2,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        if (isConnected) {
-                            ExpressiveActionButton(
-                                onClick = onDisconnect,
-                                style = ExpressiveButtonStyle.OUTLINED,
-                                modifier = Modifier.weight(1f),
+                    if (!isConnected) {
+                        Spacer(Modifier.height(14.dp))
+                        ExpressiveActionButton(
+                            onClick = { showPicker = true },
+                            style = ExpressiveButtonStyle.PRIMARY,
+                            enabled = !isConnecting,
+                            modifier = Modifier.widthIn(min = 196.dp),
+                        ) {
+                            if (isConnecting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            } else {
+                                Icon(Icons.Rounded.Bluetooth, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (isConnecting) "Connecting…" else if (isJbl) "Connect JBL" else "Connect Earbuds",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Expressive Animated Battery Gauges
+            item {
+                AnimatedContent(
+                    targetState = isJbl,
+                    transitionSpec = {
+                        (fadeIn(effectsFloat) + scaleIn(initialScale = 0.96f, animationSpec = spatialFloat)) togetherWith
+                            (fadeOut(effectsFloat) + scaleOut(targetScale = 0.96f, animationSpec = spatialFloat))
+                    },
+                    label = "battery_layout",
+                ) { jbl ->
+                    if (jbl) {
+                        ExpressiveBatteryGauge(
+                            label = "Headset Battery",
+                            subtitle = "57h rated · Bluetooth 5.3",
+                            percent = state.battery.headsetPercent,
+                            icon = Icons.Rounded.Headphones,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ExpressiveBatteryGauge("Left", state.battery.leftPercent, Modifier.weight(1f), icon = Icons.Rounded.Earbuds)
+                            ExpressiveBatteryGauge("Right", state.battery.rightPercent, Modifier.weight(1f), icon = Icons.Rounded.Earbuds)
+                            ExpressiveBatteryGauge("Case", state.battery.casePercent, Modifier.weight(1f), icon = Icons.Rounded.BatteryChargingFull)
+                        }
+                    }
+                }
+            }
+
+            // Primary Acoustic Control: VoiceAware (JBL) OR Noise Control (Space Travel 2)
+            item {
+                ExpressivePillSection {
+                    ExpressivePillItem(position = 0, totalCount = 1) {
+                        if (isJbl) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Rounded.BluetoothDisabled, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Disconnect", style = MaterialTheme.typography.labelLarge)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("VoiceAware Sidetone", style = MaterialTheme.typography.titleMedium)
+                                }
+                                ExpressiveTagChip("P3 0x98")
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Hear your own voice naturally during calls",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            val levels = listOf(0 to "Off", 1 to "Low", 3 to "Mid", 5 to "High")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                levels.forEachIndexed { idx, (lvl, label) ->
+                                    val active = when (lvl) {
+                                        0 -> state.jblVoiceAwareLevel == 0
+                                        1 -> state.jblVoiceAwareLevel in 1..2
+                                        3 -> state.jblVoiceAwareLevel in 3..4
+                                        else -> state.jblVoiceAwareLevel >= 5
+                                    }
+                                    ExpressiveMorphToggle(
+                                        selected = active,
+                                        onClick = { onSelectJblVoiceAware(lvl) },
+                                        label = label,
+                                        connectedIndex = idx,
+                                        connectedCount = levels.size,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                             }
                         } else {
-                            ExpressiveActionButton(
-                                onClick = { showPicker = true },
-                                style = ExpressiveButtonStyle.PRIMARY,
-                                enabled = !isConnecting,
-                                modifier = Modifier.weight(1.35f),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                if (isConnecting) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary,
+                                Text("Noise Control", style = MaterialTheme.typography.titleMedium)
+                                ExpressiveTagChip("GAIA 0x08")
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Wide-band Active Noise Cancellation & Transparency",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            val modes = listOf(
+                                Triple(AncMode.OFF, "Off", Icons.Rounded.NoiseControlOff),
+                                Triple(AncMode.ANC, "ANC", Icons.Rounded.NoiseAware),
+                                Triple(AncMode.TRANSPARENCY, "Transparency", Icons.Rounded.Hearing),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                modes.forEachIndexed { idx, (mode, label, icon) ->
+                                    ExpressiveMorphToggle(
+                                        selected = state.ancMode == mode,
+                                        onClick = { onSelectAnc(mode) },
+                                        label = label,
+                                        icon = icon,
+                                        connectedIndex = idx,
+                                        connectedCount = modes.size,
+                                        modifier = Modifier.weight(1f),
                                     )
-                                } else {
-                                    Icon(Icons.Rounded.Bluetooth, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    if (isConnecting) "Connecting…" else if (isJbl) "Connect JBL" else "Connect Earbuds",
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
                             }
                         }
-                        ExpressiveActionButton(
-                            onClick = onEnableDemo,
-                            style = ExpressiveButtonStyle.TONAL,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text("Demo Mode", style = MaterialTheme.typography.labelLarge)
-                        }
                     }
                 }
             }
-        }
 
-        // Expressive Animated Battery Gauges
-        item {
-            AnimatedContent(
-                targetState = isJbl,
-                transitionSpec = {
-                    (fadeIn(effectsFloat) + scaleIn(initialScale = 0.96f, animationSpec = spatialFloat)) togetherWith
-                        (fadeOut(effectsFloat) + scaleOut(targetScale = 0.96f, animationSpec = spatialFloat))
-                },
-                label = "battery_layout",
-            ) { jbl ->
-                if (jbl) {
-                    ExpressiveBatteryGauge(
-                        label = "Headset Battery",
-                        subtitle = "57h rated · Bluetooth 5.3",
-                        percent = state.battery.headsetPercent,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ExpressiveBatteryGauge("Left", state.battery.leftPercent, Modifier.weight(1f))
-                        ExpressiveBatteryGauge("Right", state.battery.rightPercent, Modifier.weight(1f))
-                        ExpressiveBatteryGauge("Case", state.battery.casePercent, Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-
-        // Primary Acoustic Control: VoiceAware (JBL) OR Noise Control (Space Travel 2)
-        item {
-            ExpressivePillSection {
-                ExpressivePillItem(position = 0, totalCount = 1) {
-                    if (isJbl) {
+            // Sound Presets with spring-reactive checkmarks
+            item {
+                ExpressivePillSection {
+                    ExpressivePillItem(position = 0, totalCount = 1) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Spacer(Modifier.width(8.dp))
-                                Text("VoiceAware Sidetone", style = MaterialTheme.typography.titleMedium)
-                            }
-                            ExpressiveTagChip("P3 0x98")
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Hear your own voice naturally during calls",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        val levels = listOf(0 to "Off", 1 to "Low", 3 to "Mid", 5 to "High")
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            levels.forEachIndexed { idx, (lvl, label) ->
-                                val active = when (lvl) {
-                                    0 -> state.jblVoiceAwareLevel == 0
-                                    1 -> state.jblVoiceAwareLevel in 1..2
-                                    3 -> state.jblVoiceAwareLevel in 3..4
-                                    else -> state.jblVoiceAwareLevel >= 5
-                                }
-                                ExpressiveMorphToggle(
-                                    selected = active,
-                                    onClick = { onSelectJblVoiceAware(lvl) },
-                                    label = label,
-                                    connectedIndex = idx,
-                                    connectedCount = levels.size,
-                                    modifier = Modifier.weight(1f),
+                                Text(
+                                    if (isJbl) "JBL Pure Bass Presets" else "Sound Presets",
+                                    style = MaterialTheme.typography.titleMedium,
                                 )
                             }
+                            ExpressiveTagChip(if (isJbl) "P3 0x40" else "EQ")
                         }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("Noise Control", style = MaterialTheme.typography.titleMedium)
-                            ExpressiveTagChip("GAIA 0x08")
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Wide-band Active Noise Cancellation & Transparency",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                         Spacer(Modifier.height(14.dp))
-                        val modes = listOf(
-                            Triple(AncMode.OFF, "Off", Icons.Rounded.NoiseControlOff),
-                            Triple(AncMode.ANC, "ANC", Icons.Rounded.NoiseAware),
-                            Triple(AncMode.TRANSPARENCY, "Transparency", Icons.Rounded.Hearing),
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            modes.forEachIndexed { idx, (mode, label, icon) ->
+                            state.presets.forEach { preset ->
                                 ExpressiveMorphToggle(
-                                    selected = state.ancMode == mode,
-                                    onClick = { onSelectAnc(mode) },
-                                    label = label,
-                                    icon = icon,
-                                    connectedIndex = idx,
-                                    connectedCount = modes.size,
-                                    modifier = Modifier.weight(1f),
+                                    selected = state.activePresetId == preset.id,
+                                    onClick = { onSelectPreset(preset.id) },
+                                    label = preset.name,
+                                    showSelectedCheck = true,
                                 )
                             }
                         }
@@ -413,45 +471,6 @@ fun DeviceScreen(
                 }
             }
         }
-
-        // Sound Presets with spring-reactive checkmarks
-        item {
-            ExpressivePillSection {
-                ExpressivePillItem(position = 0, totalCount = 1) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (isJbl) "JBL Pure Bass Presets" else "Sound Presets",
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                        }
-                        ExpressiveTagChip(if (isJbl) "P3 0x40" else "EQ")
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        state.presets.forEach { preset ->
-                            ExpressiveMorphToggle(
-                                selected = state.activePresetId == preset.id,
-                                onClick = { onSelectPreset(preset.id) },
-                                label = preset.name,
-                                showSelectedCheck = true,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     }
 
     if (showPicker) {

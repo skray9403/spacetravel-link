@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.Earbuds
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -119,6 +120,7 @@ fun FloatingPillTopChrome(
     isLabOpen: Boolean,
     onSelectDevice: (PairedBluetoothDevice) -> Unit,
     onSelectProfile: (DeviceProfile) -> Unit,
+    onEnableDemo: () -> Unit,
     onOpenLab: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -338,6 +340,32 @@ fun FloatingPillTopChrome(
                                 },
                             )
                         }
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 4.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Preview Demo Mode",
+                                    fontWeight = if (status == ConnectionStatus.DEMO) FontWeight.Bold else FontWeight.Normal,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Science,
+                                    contentDescription = null,
+                                    tint = if (status == ConnectionStatus.DEMO) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            trailingIcon = if (status == ConnectionStatus.DEMO) {
+                                { Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary) }
+                            } else null,
+                            onClick = {
+                                dropdownExpanded = false
+                                onEnableDemo()
+                            },
+                        )
                     }
                 }
 
@@ -884,6 +912,7 @@ fun ExpressiveBatteryGauge(
     percent: Int?,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    icon: ImageVector? = null,
 ) {
     val animatedPct by animateIntAsState(
         targetValue = percent ?: 0,
@@ -918,11 +947,24 @@ fun ExpressiveBatteryGauge(
                 verticalAlignment = Alignment.Bottom,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (icon != null) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                     if (subtitle != null) {
                         Text(
                             text = subtitle,
