@@ -194,7 +194,14 @@ class SpaceTravelRepository(
                     _state.update {
                         it.copy(
                             connectionStatus = ConnectionStatus.DISCONNECTED,
-                            statusMessage = "Connection failed: ${result.exceptionOrNull()?.message ?: "unknown"}",
+                            statusMessage = run {
+                            val msg = result.exceptionOrNull()?.message ?: "unknown"
+                            if (msg.contains("read ret: -1", ignoreCase = true) || msg.contains("socket might closed", ignoreCase = true)) {
+                                "SPP channel busy — close the official MOONDROP app first, then reconnect"
+                            } else {
+                                "Connection failed: $msg"
+                            }
+                        },
                         )
                     }
                     return@launch

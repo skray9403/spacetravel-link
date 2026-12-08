@@ -68,17 +68,15 @@ data class EqPreset(
     companion object {
         fun moondropPresets(): List<EqPreset> = listOf(
             EqPreset(0, "Reference"),
-            EqPreset(1, "Basshead"),
-            EqPreset(2, "Monitor"),
-            EqPreset(3, "Vocal"),
-            EqPreset(4, "Smooth"),
+            EqPreset(1, "Bass+"),
+            EqPreset(2, "Bass-"),
             EqPreset(GaiaConstants.CUSTOM_EQ_PRESET_ID, "Custom PEQ", isCustom = true),
         )
 
         fun defaultNameForId(id: Int): String = when (id) {
             0 -> "Reference"
-            1 -> "Basshead"
-            2 -> "Monitor"
+            1 -> "Bass+"
+            2 -> "Bass-"
             3 -> "Vocal"
             4 -> "Smooth"
             GaiaConstants.CUSTOM_EQ_PRESET_ID -> "Custom PEQ"
