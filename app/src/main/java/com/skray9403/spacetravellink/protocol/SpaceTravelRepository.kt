@@ -120,7 +120,7 @@ class SpaceTravelRepository private constructor(
                 ) {
                     if (!gaiaTransport.isConnected && snap.deviceAddress.isNotBlank()) {
                         attemptSppReconnect(snap.deviceAddress, reason = "foreground resume")
-                    } else if (!snap.isBusy && (System.currentTimeMillis() - lastAncWriteMs) > 1_200L) {
+                    } else if (!snap.isBusy && (System.currentTimeMillis() - lastAncWriteMs) > 3_800L) {
                         fetchAncMode()
                         if (tick % 6 == 0) {
                             fetchBattery()
@@ -215,7 +215,7 @@ class SpaceTravelRepository private constructor(
     private fun handleGaiaNotification(frame: GaiaFrame) {
         when (frame.featureId) {
             GaiaConstants.Feature.AUDIO_CURATION -> {
-                if (System.currentTimeMillis() - lastAncWriteMs < 1_000L) return
+                if (System.currentTimeMillis() - lastAncWriteMs < 3_800L) return
                 if (frame.payload.isNotEmpty() && (frame.commandId == 0x01 || frame.commandId == 0x03)) {
                     val raw = frame.payload[0].toInt() and 0xFF
                     if (raw in 0..2) {
@@ -224,7 +224,7 @@ class SpaceTravelRepository private constructor(
                 }
                 scope.launch {
                     delay(120L)
-                    if (System.currentTimeMillis() - lastAncWriteMs >= 1_000L) {
+                    if (System.currentTimeMillis() - lastAncWriteMs >= 3_800L) {
                         fetchAncMode()
                     }
                 }
@@ -656,7 +656,7 @@ class SpaceTravelRepository private constructor(
         updateState { it.copy(battery = BatteryState(leftPercent = left, rightPercent = right)) }
     }
 
-    private suspend fun fetchAncMode(): AncMode? {
+    private suspend fun readAncModeFromDevice(): AncMode? {
         val resp = gaiaTransport.sendCommand(
             featureId = GaiaConstants.Feature.AUDIO_CURATION,
             commandId = GaiaConstants.AudioCurationCmd.GET_CURRENT_MODE,
@@ -665,7 +665,11 @@ class SpaceTravelRepository private constructor(
         if (resp.packetType != GaiaConstants.TYPE_RESPONSE || resp.payload.isEmpty()) return null
         val raw = resp.payload[0].toInt() and 0xFF
         if (raw !in 0..2) return null
-        val mode = AncMode.fromGetByte(raw)
+        return AncMode.fromGetByte(raw)
+    }
+
+    private suspend fun fetchAncMode(): AncMode? {
+        val mode = readAncModeFromDevice() ?: return null
         updateState { it.copy(ancMode = mode) }
         return mode
     }
@@ -729,12 +733,20 @@ class SpaceTravelRepository private constructor(
                 payload = byteArrayOf(mode.setBitmask),
                 expectResponse = false,
             )
-            // Space Travel 2 DSP + voice prompt takes ~350-500ms to settle; avoid reading back stale state.
-            delay(450L)
-            val confirmed = fetchAncMode()
-            if (confirmed != mode) {
-                delay(450L)
-                fetchAncMode()
+            // Space Travel 2 plays a ~1.5-2.5s voice prompt before committing GET_CURRENT_MODE.
+            // Poll without overwriting optimistic UI until confirmed or the full window expires.
+            var lastRead: AncMode? = null
+            for (waitMs in longArrayOf(600L, 600L, 700L, 800L, 800L)) {
+                delay(waitMs)
+                val actual = readAncModeFromDevice()
+                if (actual != null) lastRead = actual
+                if (actual == mode) {
+                    updateState { it.copy(ancMode = actual) }
+                    return@launch
+                }
+            }
+            if (lastRead != null && lastRead != mode) {
+                updateState { it.copy(ancMode = lastRead) }
             }
         }
     }
