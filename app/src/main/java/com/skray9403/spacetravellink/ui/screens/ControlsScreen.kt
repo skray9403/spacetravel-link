@@ -116,7 +116,7 @@ fun ControlsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            val presets = listOf(0 to "Off", 15 to "15m", 30 to "30m", 60 to "60m")
+                            val presets = listOf(0 to "Off", 30 to "30m", 60 to "1h", 120 to "2h")
                             presets.forEach { (mins, label) ->
                                 val selected = if (mins == 0) {
                                     !state.jblAutoPowerOffEnabled

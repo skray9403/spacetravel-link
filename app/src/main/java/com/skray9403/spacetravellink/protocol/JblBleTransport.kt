@@ -9,10 +9,14 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Build
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -23,8 +27,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Android BLE GATT transport for JBL Tune 520BT / 720BT (Harman Protocol 3).
- * Connects to service 65786365-6c70-6f69-6e74-2e636f6d0000 and discovers write/notify
- * characteristics dynamically by GATT properties.
+ *
+ * JBL Tune 520BT advertises its Protocol 3 GATT control service on a separate rotating
+ * random LE address ("JBL Tune 520BT-LE"), distinct from the Classic BR/EDR audio MAC.
+ * This transport resolves the LE device automatically via:
+ *   1. Already-connected GATT devices matching "JBL" / "520BT" / "720BT"
+ *   2. A short BLE scan matching name "JBL" or service UUID 65786365-6c70-6f69-6e74-2e636f6d0000
+ *   3. Fallback to the provided MAC address
  */
 class JblBleTransport(private val context: Context) {
     private val bluetoothManager: BluetoothManager?
@@ -47,11 +56,65 @@ class JblBleTransport(private val context: Context) {
         private set
 
     @SuppressLint("MissingPermission")
+    private suspend fun resolveJblLeDevice(btAdapter: BluetoothAdapter, fallbackMac: String): BluetoothDevice {
+        // 1. Check already-connected BLE GATT devices (instant when JBL Tune 520BT-LE is active)
+        val connectedGatt = try {
+            bluetoothManager?.getConnectedDevices(BluetoothProfile.GATT) ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val activeLe = connectedGatt.firstOrNull { dev ->
+            val n = dev.name ?: ""
+            n.contains("jbl", ignoreCase = true) || n.contains("520bt", ignoreCase = true) || n.contains("720bt", ignoreCase = true)
+        }
+        if (activeLe != null) {
+            emitLog("INFO", "Found active BLE GATT device: ${activeLe.name} (${activeLe.address})", "")
+            return activeLe
+        }
+
+        // 2. Short BLE scan for "<name>-LE" or Harman GATT service UUID
+        val scanner = btAdapter.bluetoothLeScanner
+        if (scanner != null) {
+            emitLog("INFO", "Scanning BLE for JBL Tune 520BT-LE…", "")
+            val found = CompletableDeferred<BluetoothDevice?>()
+            val scanCb = object : ScanCallback() {
+                override fun onScanResult(callbackType: Int, result: ScanResult) {
+                    val dev = result.device ?: return
+                    val name = result.scanRecord?.deviceName ?: dev.name ?: ""
+                    val hasService = result.scanRecord?.serviceUuids?.any { it.uuid == JblProtocol3.UUID_SERVICE } == true
+                    if (hasService || name.contains("jbl", ignoreCase = true) || name.contains("520bt", ignoreCase = true)) {
+                        if (!found.isCompleted) {
+                            emitLog("INFO", "BLE scan matched: $name (${dev.address})", "")
+                            found.complete(dev)
+                        }
+                    }
+                }
+            }
+            val settings = ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .build()
+            try {
+                scanner.startScan(null, settings, scanCb)
+                val scanned = withTimeoutOrNull(4_500L) { found.await() }
+                scanner.stopScan(scanCb)
+                if (scanned != null) return scanned
+            } catch (e: Exception) {
+                emitLog("INFO", "BLE scan skipped: ${e.message}", "")
+                try { scanner.stopScan(scanCb) } catch (_: Exception) {}
+            }
+        }
+
+        // 3. Fallback to provided MAC
+        emitLog("INFO", "Falling back to MAC $fallbackMac for BLE GATT", "")
+        return btAdapter.getRemoteDevice(fallbackMac)
+    }
+
+    @SuppressLint("MissingPermission")
     suspend fun connect(macAddress: String): Result<Unit> = withContext(Dispatchers.IO) {
         disconnect()
         val btAdapter = adapter ?: return@withContext Result.failure(IllegalStateException("Bluetooth adapter unavailable"))
         val device = try {
-            btAdapter.getRemoteDevice(macAddress)
+            resolveJblLeDevice(btAdapter, macAddress)
         } catch (e: Exception) {
             return@withContext Result.failure(e)
         }
@@ -61,11 +124,11 @@ class JblBleTransport(private val context: Context) {
         val callback = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
                 if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
-                    emitLog("INFO", "JBL BLE GATT connected, discovering services…", macAddress)
+                    emitLog("INFO", "JBL BLE GATT connected (${device.address}), discovering services…", "")
                     g.discoverServices()
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                     isConnected = false
-                    emitLog("INFO", "JBL BLE GATT disconnected (status=$status)", macAddress)
+                    emitLog("INFO", "JBL BLE GATT disconnected (status=$status)", device.address)
                     if (!ready.isCompleted) {
                         ready.complete(Result.failure(IllegalStateException("BLE disconnected (status=$status)")))
                     }
@@ -79,7 +142,8 @@ class JblBleTransport(private val context: Context) {
                 }
                 val service = g.getService(JblProtocol3.UUID_SERVICE)
                 if (service == null) {
-                    emitLog("INFO", "Harman GATT service not found on device", JblProtocol3.UUID_SERVICE.toString())
+                    val svcs = g.services.joinToString { it.uuid.toString().take(8) }
+                    emitLog("INFO", "Harman GATT service missing; found: $svcs", "")
                     if (!ready.isCompleted) ready.complete(Result.failure(IllegalStateException("Harman Protocol 3 GATT service not found")))
                     return
                 }
@@ -110,8 +174,12 @@ class JblBleTransport(private val context: Context) {
                     }
                 }
                 isConnected = true
-                emitLog("INFO", "JBL Protocol 3 GATT ready", JblProtocol3.UUID_SERVICE.toString())
+                emitLog("INFO", "JBL Protocol 3 GATT ready (W=${writeChar?.uuid?.toString()?.takeLast(4)}, N=${notifyChar?.uuid?.toString()?.takeLast(4)})", "")
                 if (!ready.isCompleted) ready.complete(Result.success(Unit))
+            }
+
+            override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+                emitLog("INFO", "JBL CCCD notify enabled (status=$status)", "")
             }
 
             @Deprecated("Deprecated in API 33")
@@ -136,11 +204,16 @@ class JblBleTransport(private val context: Context) {
             device.connectGatt(context, false, callback)
         }
 
-        withTimeoutOrNull(10_000L) { ready.await() }
+        val res = withTimeoutOrNull(10_000L) { ready.await() }
             ?: run {
                 disconnect()
                 Result.failure(IllegalStateException("JBL BLE GATT connect timed out"))
             }
+        if (res.isSuccess) {
+            // Brief settle for CCCD descriptor write to finish before first TX
+            delay(350L)
+        }
+        res
     }
 
     private fun handleIncoming(bytes: ByteArray) {
