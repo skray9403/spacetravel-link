@@ -93,6 +93,26 @@ data class BatteryState(
     val headsetPercent: Int? = null,
 )
 
+enum class AncCycleOrder(
+    val wireCode: Int,
+    val orderedModes: List<AncMode>,
+) {
+    ON_OFF_TP(0, listOf(AncMode.ANC, AncMode.OFF, AncMode.TRANSPARENCY)),
+    OFF_ON_TP(1, listOf(AncMode.OFF, AncMode.ANC, AncMode.TRANSPARENCY)),
+    TP_ON_OFF(2, listOf(AncMode.TRANSPARENCY, AncMode.ANC, AncMode.OFF)),
+    ON_TP_OFF(3, listOf(AncMode.ANC, AncMode.TRANSPARENCY, AncMode.OFF)),
+    OFF_TP_ON(4, listOf(AncMode.OFF, AncMode.TRANSPARENCY, AncMode.ANC)),
+    TP_OFF_ON(5, listOf(AncMode.TRANSPARENCY, AncMode.OFF, AncMode.ANC));
+
+    companion object {
+        fun fromWireCode(code: Int): AncCycleOrder =
+            entries.firstOrNull { it.wireCode == code } ?: ON_OFF_TP
+
+        fun fromOrderedModes(modes: List<AncMode>): AncCycleOrder =
+            entries.firstOrNull { it.orderedModes == modes } ?: ON_OFF_TP
+    }
+}
+
 @Immutable
 data class AncCycleConfig(
     val enabled: Boolean = true,
@@ -100,7 +120,33 @@ data class AncCycleConfig(
     val includeOff: Boolean = true,
     val includeTransparency: Boolean = true,
     val orderCode: Int = 0,
-)
+) {
+    val order: AncCycleOrder
+        get() = AncCycleOrder.fromWireCode(orderCode)
+
+    fun isModeIncluded(mode: AncMode): Boolean = when (mode) {
+        AncMode.ANC -> includeAnc
+        AncMode.OFF -> includeOff
+        AncMode.TRANSPARENCY -> includeTransparency
+    }
+
+    fun withModeIncluded(mode: AncMode, included: Boolean): AncCycleConfig = when (mode) {
+        AncMode.ANC -> copy(includeAnc = included)
+        AncMode.OFF -> copy(includeOff = included)
+        AncMode.TRANSPARENCY -> copy(includeTransparency = included)
+    }
+
+    fun activeCycleModes(): List<AncMode> =
+        order.orderedModes.filter { isModeIncluded(it) }
+
+    fun toWireBytes(): ByteArray = byteArrayOf(
+        if (enabled) 1 else 0,
+        if (includeAnc) 1 else 0,
+        if (includeOff) 1 else 0,
+        if (includeTransparency) 1 else 0,
+        order.wireCode.toByte(),
+    )
+}
 
 enum class GainLevel(val wireCode: Int, val label: String) {
     LOW(2, "Low"),

@@ -19,7 +19,19 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.NoiseAware
+import androidx.compose.material.icons.rounded.NoiseControlOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -34,6 +46,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.skray9403.spacetravellink.protocol.AncCycleConfig
+import com.skray9403.spacetravellink.protocol.AncCycleOrder
+import com.skray9403.spacetravellink.protocol.AncMode
 import com.skray9403.spacetravellink.protocol.DeviceProfile
 import com.skray9403.spacetravellink.protocol.DeviceUiState
 import com.skray9403.spacetravellink.protocol.GainLevel
@@ -48,6 +63,7 @@ import com.skray9403.spacetravellink.ui.components.ExpressiveTagChip
 fun ControlsScreen(
     state: DeviceUiState,
     onSelectGain: (GainLevel) -> Unit,
+    onUpdateAncCycleConfig: (AncCycleConfig) -> Unit,
     onToggleGameMode: (Boolean) -> Unit,
     onToggleDualDevice: (Boolean) -> Unit,
     onSelectJblSmartAudio: (JblSmartAudioMode) -> Unit,
@@ -316,6 +332,217 @@ fun ControlsScreen(
             }
         } else {
             item {
+                val cfg = state.ancCycleConfig
+                val orderedModes = cfg.order.orderedModes
+                val activeModes = cfg.activeCycleModes()
+                val detailFade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+
+                ExpressivePillSection {
+                    ExpressivePillItem(
+                        position = 0,
+                        totalCount = if (cfg.enabled) 2 else 1,
+                        onClick = { onUpdateAncCycleConfig(cfg.copy(enabled = !cfg.enabled)) },
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text("Mode Switch Cycle", style = MaterialTheme.typography.titleMedium)
+                                    ExpressiveTagChip("GAIA 0x2A")
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "Enable/disable modes & set long-press switching hierarchy",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            ExpressiveSwitch(
+                                checked = cfg.enabled,
+                                onCheckedChange = { onUpdateAncCycleConfig(cfg.copy(enabled = it)) },
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = cfg.enabled,
+                        enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                            fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                        exit = shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                            fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                    ) {
+                        ExpressivePillItem(position = 1, totalCount = 2) {
+                            AnimatedContent(
+                                targetState = if (activeModes.size >= 2) {
+                                    "Cycle · " + activeModes.joinToString(" → ") { it.label }
+                                } else {
+                                    "Enable at least 2 modes to cycle"
+                                },
+                                transitionSpec = { fadeIn(detailFade) togetherWith fadeOut(detailFade) },
+                                label = "anc_cycle_preview",
+                            ) { previewText ->
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (activeModes.size >= 2) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.errorContainer
+                                    },
+                                ) {
+                                    Text(
+                                        text = previewText,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (activeModes.size >= 2) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onErrorContainer
+                                        },
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    )
+                                }
+                            }
+
+                            Spacer(Modifier.height(12.dp))
+
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                orderedModes.forEachIndexed { idx, mode ->
+                                    val included = cfg.isModeIncluded(mode)
+                                    val modeIcon = when (mode) {
+                                        AncMode.ANC -> Icons.Rounded.NoiseAware
+                                        AncMode.OFF -> Icons.Rounded.NoiseControlOff
+                                        AncMode.TRANSPARENCY -> Icons.Rounded.Hearing
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = if (included) {
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerLowest
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = if (included) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                                },
+                                                modifier = Modifier.size(26.dp),
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        text = "${idx + 1}",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (included) {
+                                                            MaterialTheme.colorScheme.onPrimary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                            Spacer(Modifier.width(10.dp))
+                                            Icon(
+                                                imageVector = modeIcon,
+                                                contentDescription = null,
+                                                tint = if (included) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                                },
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                text = if (mode == AncMode.OFF) "Normal (Off)" else mode.label,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = if (included) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (included) {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            IconButton(
+                                                onClick = {
+                                                    if (idx > 0) {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        val swapped = orderedModes.toMutableList().apply {
+                                                            val tmp = this[idx - 1]
+                                                            this[idx - 1] = this[idx]
+                                                            this[idx] = tmp
+                                                        }
+                                                        val newOrder = AncCycleOrder.fromOrderedModes(swapped)
+                                                        onUpdateAncCycleConfig(cfg.copy(orderCode = newOrder.wireCode))
+                                                    }
+                                                },
+                                                enabled = idx > 0,
+                                                modifier = Modifier.size(34.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.KeyboardArrowUp,
+                                                    contentDescription = "Move up",
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    if (idx < orderedModes.lastIndex) {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        val swapped = orderedModes.toMutableList().apply {
+                                                            val tmp = this[idx + 1]
+                                                            this[idx + 1] = this[idx]
+                                                            this[idx] = tmp
+                                                        }
+                                                        val newOrder = AncCycleOrder.fromOrderedModes(swapped)
+                                                        onUpdateAncCycleConfig(cfg.copy(orderCode = newOrder.wireCode))
+                                                    }
+                                                },
+                                                enabled = idx < orderedModes.lastIndex,
+                                                modifier = Modifier.size(34.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                                    contentDescription = "Move down",
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+                                            Spacer(Modifier.width(4.dp))
+                                            ExpressiveSwitch(
+                                                checked = included,
+                                                onCheckedChange = { checked ->
+                                                    val next = cfg.withModeIncluded(mode, checked)
+                                                    if (next.activeCycleModes().isNotEmpty()) {
+                                                        onUpdateAncCycleConfig(next)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
                 ExpressivePillSection {
                     ExpressivePillItem(position = 0, totalCount = 1) {
                         Row(
@@ -417,7 +644,7 @@ fun ControlsScreen(
                             """
                             • Single tap (L/R): Play / Pause / Answer call
                             • Double tap (L/R): Previous / Next track
-                            • Hold 1s (L/R): Cycle ANC → Transparency → Normal
+                            • Hold 1s (L/R): ${if (state.ancCycleConfig.enabled) "Cycle " + state.ancCycleConfig.activeCycleModes().joinToString(" → ") { it.label }.ifEmpty { "None" } else "Mode switch disabled"}
                             • Quadruple tap (L/R): Toggle Low-Latency Game Mode
                             """.trimIndent(),
                             style = MaterialTheme.typography.bodyMedium,

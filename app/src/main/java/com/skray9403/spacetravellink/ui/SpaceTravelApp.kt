@@ -176,6 +176,7 @@ fun SpaceTravelApp(
                         RootTab.CONTROLS -> ControlsScreen(
                             state = state,
                             onSelectGain = vm::setGainLevel,
+                            onUpdateAncCycleConfig = vm::setAncCycleConfig,
                             onToggleGameMode = vm::setGameMode,
                             onToggleDualDevice = vm::setDualDevice,
                             onSelectJblSmartAudio = vm::setJblSmartAudioMode,

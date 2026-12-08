@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
+import com.skray9403.spacetravellink.protocol.AncCycleConfig
 import com.skray9403.spacetravellink.protocol.AncMode
 import com.skray9403.spacetravellink.protocol.DeviceProfile
 import com.skray9403.spacetravellink.protocol.DeviceUiState
@@ -77,6 +78,7 @@ class SpaceTravelViewModel(application: Application) : AndroidViewModel(applicat
         repository.refreshAll()
     }
     fun setAncMode(mode: AncMode) = repository.setAncMode(mode)
+    fun setAncCycleConfig(config: AncCycleConfig) = repository.setAncCycleConfig(config)
     fun selectPreset(id: Int) = repository.selectPreset(id)
 
     fun setJblVoiceAware(level: Int) = repository.setJblVoiceAware(level)

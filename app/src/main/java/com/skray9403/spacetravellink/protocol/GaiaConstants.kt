@@ -67,6 +67,7 @@ object GaiaConstants {
         const val GET_CURRENT_MODE: Int = 0x03
         const val SET_MODE: Int = 0x04
         const val GET_ACTION_CONFIG: Int = 0x29
+        const val SET_ACTION_CONFIG: Int = 0x2A
     }
 
     object MusicProcessingCmd {

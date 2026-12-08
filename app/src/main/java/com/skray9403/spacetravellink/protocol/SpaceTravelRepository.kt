@@ -533,6 +533,29 @@ class SpaceTravelRepository(
         }
     }
 
+    fun setAncCycleConfig(config: AncCycleConfig) {
+        _state.update { it.copy(ancCycleConfig = config) }
+        if (_state.value.connectionStatus == ConnectionStatus.DEMO) {
+            val summary = if (!config.enabled) {
+                "Disabled"
+            } else {
+                config.activeCycleModes().joinToString(" → ") { it.label }.ifEmpty { "None" }
+            }
+            _state.update { it.copy(statusMessage = "Demo ANC Cycle → $summary") }
+            return
+        }
+        scope.launch {
+            gaiaTransport.sendCommand(
+                featureId = GaiaConstants.Feature.AUDIO_CURATION,
+                commandId = GaiaConstants.AudioCurationCmd.SET_ACTION_CONFIG,
+                payload = config.toWireBytes(),
+                expectResponse = true,
+            )
+            delay(180L)
+            fetchAncCycleConfig()
+        }
+    }
+
     fun setAncMode(mode: AncMode) {
         if (_state.value.connectionStatus == ConnectionStatus.DEMO) {
             _state.update { it.copy(ancMode = mode, statusMessage = "Demo ANC → ${mode.label}") }
