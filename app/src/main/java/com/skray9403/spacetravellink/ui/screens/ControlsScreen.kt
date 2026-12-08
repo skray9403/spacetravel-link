@@ -1,5 +1,12 @@
 package com.skray9403.spacetravellink.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,15 +16,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.skray9403.spacetravellink.protocol.DeviceProfile
 import com.skray9403.spacetravellink.protocol.DeviceUiState
@@ -26,6 +38,8 @@ import com.skray9403.spacetravellink.protocol.JblSmartAudioMode
 import com.skray9403.spacetravellink.ui.components.ExpressiveMorphToggle
 import com.skray9403.spacetravellink.ui.components.ExpressivePillItem
 import com.skray9403.spacetravellink.ui.components.ExpressivePillSection
+import com.skray9403.spacetravellink.ui.components.ExpressiveSwitch
+import com.skray9403.spacetravellink.ui.components.ExpressiveTagChip
 
 @Composable
 fun ControlsScreen(
@@ -40,66 +54,103 @@ fun ControlsScreen(
     modifier: Modifier = Modifier,
 ) {
     val isJbl = state.activeProfile == DeviceProfile.JBL_TUNE_520BT
+    val haptics = LocalHapticFeedback.current
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding(),
-        contentPadding = PaddingValues(top = 72.dp, bottom = 104.dp, start = 16.dp, end = 16.dp),
+        contentPadding = PaddingValues(top = 74.dp, bottom = 108.dp, start = 16.dp, end = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (isJbl) {
             item {
                 ExpressivePillSection {
                     ExpressivePillItem(position = 0, totalCount = 1) {
-                        Text("Smart Audio & Video Mode", style = MaterialTheme.typography.titleMedium)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Smart Audio & Video", style = MaterialTheme.typography.titleMedium)
+                            ExpressiveTagChip("P3 0x81")
+                        }
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            "Harman P3 0x81 · Balance AAC bitrate vs 90ms low-latency video sync",
+                            "Balance higher AAC bitrate against 90 ms low-latency video sync",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(14.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            JblSmartAudioMode.entries.forEach { mode ->
+                            JblSmartAudioMode.entries.forEachIndexed { idx, mode ->
                                 ExpressiveMorphToggle(
                                     selected = state.jblSmartAudioMode == mode,
                                     onClick = { onSelectJblSmartAudio(mode) },
                                     label = mode.label,
+                                    connectedIndex = idx,
+                                    connectedCount = JblSmartAudioMode.entries.size,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Active profile: ${state.jblSmartAudioMode.detail}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Spacer(Modifier.height(10.dp))
+                        AnimatedContent(
+                            targetState = state.jblSmartAudioMode.detail,
+                            transitionSpec = {
+                                fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) togetherWith
+                                    fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+                            },
+                            label = "smart_audio_detail",
+                        ) { detail ->
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ) {
+                                Text(
+                                    text = "Active profile · $detail",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
 
             item {
                 ExpressivePillSection {
-                    ExpressivePillItem(position = 0, totalCount = 2) {
+                    ExpressivePillItem(
+                        position = 0,
+                        totalCount = 2,
+                        onClick = { onToggleJblVoicePrompts(!state.jblVoicePromptsEnabled) },
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Spoken Voice Prompts", style = MaterialTheme.typography.titleMedium)
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text("Spoken Voice Prompts", style = MaterialTheme.typography.titleMedium)
+                                    ExpressiveTagChip("P3 0x93")
+                                }
+                                Spacer(Modifier.height(2.dp))
                                 Text(
-                                    "Harman P3 0x93 · Spoken alerts instead of simple tones",
+                                    "Spoken alerts instead of simple tones",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Switch(
+                            ExpressiveSwitch(
                                 checked = state.jblVoicePromptsEnabled,
                                 onCheckedChange = onToggleJblVoicePrompts,
                             )
@@ -107,19 +158,27 @@ fun ControlsScreen(
                     }
 
                     ExpressivePillItem(position = 1, totalCount = 2) {
-                        Text("Auto Power Off", style = MaterialTheme.typography.titleMedium)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Auto Power Off", style = MaterialTheme.typography.titleMedium)
+                            ExpressiveTagChip("P3 0x33")
+                        }
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            "Harman P3 0x33 · Save 57h battery when idle",
+                            "Preserve 57h battery automatically when idle",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(14.dp))
+                        val presets = listOf(0 to "Off", 30 to "30m", 60 to "1h", 120 to "2h")
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            val presets = listOf(0 to "Off", 30 to "30m", 60 to "1h", 120 to "2h")
-                            presets.forEach { (mins, label) ->
+                            presets.forEachIndexed { idx, (mins, label) ->
                                 val selected = if (mins == 0) {
                                     !state.jblAutoPowerOffEnabled
                                 } else {
@@ -132,6 +191,8 @@ fun ControlsScreen(
                                         else onSetJblAutoPowerOff(true, mins)
                                     },
                                     label = label,
+                                    connectedIndex = idx,
+                                    connectedCount = presets.size,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -142,26 +203,38 @@ fun ControlsScreen(
 
             item {
                 ExpressivePillSection {
-                    ExpressivePillItem(position = 0, totalCount = 1) {
+                    ExpressivePillItem(
+                        position = 0,
+                        totalCount = 1,
+                        onClick = { onSetJblLrBalance(!state.jblLrBalanceEnabled, state.jblLrBalanceLevel) },
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Left / Right Sound Balance", style = MaterialTheme.typography.titleMedium)
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text("Left / Right Balance", style = MaterialTheme.typography.titleMedium)
+                                    ExpressiveTagChip("P3 0xA8")
+                                }
+                                Spacer(Modifier.height(2.dp))
                                 Text(
-                                    "Harman P3 0xA8 · Shift stereo balance left or right",
+                                    "Shift stereo balance toward left or right earcup",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Switch(
+                            ExpressiveSwitch(
                                 checked = state.jblLrBalanceEnabled,
                                 onCheckedChange = { onSetJblLrBalance(it, state.jblLrBalanceLevel) },
                             )
                         }
-                        Spacer(Modifier.height(8.dp))
+
+                        Spacer(Modifier.height(10.dp))
                         val centered = state.jblLrBalanceLevel - 100
                         val balanceLabel = when {
                             centered < 0 -> "L ${-centered}"
@@ -170,17 +243,35 @@ fun ControlsScreen(
                         }
                         Slider(
                             value = state.jblLrBalanceLevel.toFloat(),
-                            onValueChange = { onSetJblLrBalance(true, it.toInt()) },
+                            onValueChange = { raw ->
+                                val next = raw.toInt().coerceIn(0, 200)
+                                if (next == 100 && state.jblLrBalanceLevel != 100) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                onSetJblLrBalance(true, next)
+                            },
                             valueRange = 0f..200f,
                             enabled = state.jblLrBalanceEnabled,
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("L", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(balanceLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                            Text("R", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("L", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Text(
+                                    text = balanceLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                )
+                            }
+                            Text("R", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -208,22 +299,32 @@ fun ControlsScreen(
             item {
                 ExpressivePillSection {
                     ExpressivePillItem(position = 0, totalCount = 1) {
-                        Text("Amplifier Gain", style = MaterialTheme.typography.titleMedium)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Amplifier Gain", style = MaterialTheme.typography.titleMedium)
+                            ExpressiveTagChip("GAIA 0x0F")
+                        }
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            "GAIA 0x0F (GET 0x01 / SET 0x02) · Reversed index: 0=High, 1=Med, 2=Low",
+                            "Adjust internal DAC output headroom for Space Travel 2",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(14.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            GainLevel.entries.forEach { level ->
+                            GainLevel.entries.forEachIndexed { idx, level ->
                                 ExpressiveMorphToggle(
                                     selected = state.gainLevel == level,
                                     onClick = { onSelectGain(level) },
                                     label = level.label,
+                                    connectedIndex = idx,
+                                    connectedCount = GainLevel.entries.size,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -234,42 +335,52 @@ fun ControlsScreen(
 
             item {
                 ExpressivePillSection {
-                    ExpressivePillItem(position = 0, totalCount = 2) {
+                    ExpressivePillItem(
+                        position = 0,
+                        totalCount = 2,
+                        onClick = { onToggleGameMode(!state.gameModeEnabled) },
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text("Low-Latency Game Mode", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(2.dp))
                                 Text(
-                                    "Hardware-only via quad-tap on earbuds (no GAIA wire opcode on Space Travel 2)",
+                                    "Quad-tap earbuds on hardware (no GAIA wire opcode)",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Switch(
+                            ExpressiveSwitch(
                                 checked = state.gameModeEnabled,
                                 onCheckedChange = onToggleGameMode,
                             )
                         }
                     }
 
-                    ExpressivePillItem(position = 1, totalCount = 2) {
+                    ExpressivePillItem(
+                        position = 1,
+                        totalCount = 2,
+                        onClick = { onToggleDualDevice(!state.dualDeviceEnabled) },
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text("Dual-Device Multipoint", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(2.dp))
                                 Text(
-                                    "Firmware-managed on Space Travel 2 v1.6.0 (sending GAIA 0x14 closes SPP)",
+                                    "Stay connected to two Bluetooth audio sources simultaneously",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Switch(
+                            ExpressiveSwitch(
                                 checked = state.dualDeviceEnabled,
                                 onCheckedChange = onToggleDualDevice,
                             )
@@ -285,10 +396,10 @@ fun ControlsScreen(
                         Spacer(Modifier.height(8.dp))
                         Text(
                             """
-                            • Single tap: Play / Pause
-                            • Double tap: Next / Previous track
-                            • Long press (1s): Cycle ANC / Transparency / Off
-                            • Quad tap: Toggle 55ms Game Mode
+                            • Single tap (L/R): Play / Pause / Answer call
+                            • Double tap (L/R): Previous / Next track
+                            • Hold 1s (L/R): Cycle ANC → Transparency → Normal
+                            • Quadruple tap (L/R): Toggle Low-Latency Game Mode
                             """.trimIndent(),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

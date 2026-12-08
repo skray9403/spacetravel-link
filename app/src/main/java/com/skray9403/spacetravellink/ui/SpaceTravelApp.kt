@@ -7,9 +7,13 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -28,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,7 +57,7 @@ fun SpaceTravelApp(vm: SpaceTravelViewModel = viewModel()) {
     val context = LocalContext.current
 
     val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) { }
 
     LaunchedEffect(Unit) {
@@ -82,12 +87,16 @@ fun SpaceTravelApp(vm: SpaceTravelViewModel = viewModel()) {
         }
     }
 
+    val spatialOffsetSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+    val spatialFloatSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
-        // Underlay root tabs (visible live during predictive back from GAIA Lab)
+        // Underlay root tabs (visible live during predictive back from Protocol Lab)
         if (!isLabOpen || predictiveBackProgress > 0.002f) {
             val p = predictiveBackProgress
             val e = 1f - (1f - p).pow(1.45f)
@@ -105,7 +114,17 @@ fun SpaceTravelApp(vm: SpaceTravelViewModel = viewModel()) {
             ) {
                 AnimatedContent(
                     targetState = selectedTab,
-                    transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
+                    transitionSpec = {
+                        val forward = targetState.ordinal >= initialState.ordinal
+                        val enterOffset: (Int) -> Int = { w -> if (forward) w / 9 else -w / 9 }
+                        val exitOffset: (Int) -> Int = { w -> if (forward) -w / 12 else w / 12 }
+                        (slideInHorizontally(animationSpec = spatialOffsetSpec, initialOffsetX = enterOffset) +
+                            fadeIn(animationSpec = effectsSpec) +
+                            scaleIn(initialScale = 0.97f, animationSpec = spatialFloatSpec)) togetherWith
+                            (slideOutHorizontally(animationSpec = spatialOffsetSpec, targetOffsetX = exitOffset) +
+                                fadeOut(animationSpec = effectsSpec) +
+                                scaleOut(targetScale = 0.97f, animationSpec = spatialFloatSpec))
+                    },
                     label = "root_tab_transition",
                 ) { tab ->
                     when (tab) {
@@ -146,8 +165,16 @@ fun SpaceTravelApp(vm: SpaceTravelViewModel = viewModel()) {
             }
         }
 
-        // Foreground GAIA Lab sub-page with live 1:1 predictive back scaling + corner morph
-        if (isLabOpen) {
+        // Foreground Protocol Lab sub-page with Material 3 Shared Axis X entrance + live 1:1 predictive back
+        AnimatedVisibility(
+            visible = isLabOpen,
+            enter = slideInHorizontally(animationSpec = spatialOffsetSpec) { it / 5 } +
+                fadeIn(animationSpec = effectsSpec) +
+                scaleIn(initialScale = 0.96f, animationSpec = spatialFloatSpec),
+            exit = slideOutHorizontally(animationSpec = spatialOffsetSpec) { it / 5 } +
+                fadeOut(animationSpec = effectsSpec) +
+                scaleOut(targetScale = 0.96f, animationSpec = spatialFloatSpec),
+        ) {
             val p = predictiveBackProgress
             val e = 1f - (1f - p).pow(1.45f)
             val corner = min(28f, e * 32f).dp
@@ -176,6 +203,7 @@ fun SpaceTravelApp(vm: SpaceTravelViewModel = viewModel()) {
             status = state.connectionStatus,
             deviceName = state.deviceName,
             isLabOpen = isLabOpen,
+            isBusy = state.isBusy,
             onRefresh = vm::refreshAll,
             modifier = Modifier.align(Alignment.TopCenter),
         )

@@ -1,5 +1,12 @@
 package com.skray9403.spacetravellink.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,11 +18,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -23,16 +32,11 @@ import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,12 +53,19 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.skray9403.spacetravellink.protocol.DeviceProfile
 import com.skray9403.spacetravellink.protocol.DeviceUiState
 import com.skray9403.spacetravellink.protocol.EqFilterType
 import com.skray9403.spacetravellink.protocol.PeqBand
 import com.skray9403.spacetravellink.protocol.PeqCodec
+import com.skray9403.spacetravellink.ui.components.ExpressiveActionButton
+import com.skray9403.spacetravellink.ui.components.ExpressiveButtonStyle
+import com.skray9403.spacetravellink.ui.components.ExpressiveMorphToggle
+import com.skray9403.spacetravellink.ui.components.ExpressivePillItem
+import com.skray9403.spacetravellink.ui.components.ExpressivePillSection
+import com.skray9403.spacetravellink.ui.components.ExpressiveSwitch
 import kotlin.math.exp
 import kotlin.math.ln
 
@@ -79,33 +90,41 @@ fun PeqScreen(
     val selectedBand = bands.getOrNull(selectedBandIndex) ?: bands.first()
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
-        contentPadding = PaddingValues(top = 72.dp, bottom = 104.dp, start = 16.dp, end = 16.dp),
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(top = 74.dp, bottom = 108.dp, start = 16.dp, end = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Frequency Response Canvas
+        // Frequency Response Canvas Card
         item {
-            ElevatedCard(
-                shape = MaterialTheme.shapes.extraLarge,
-                colors = CardDefaults.elevatedCardColors(
+            ExpressivePillSection {
+                ExpressivePillItem(
+                    position = 0,
+                    totalCount = 1,
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("5-Band Parametric EQ", style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            text = "Pre ${"%.1f".format(state.peq.preGainDb)} dB",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                        ) {
+                            Text(
+                                text = "Pre ${"%.1f".format(state.peq.preGainDb)} dB",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(14.dp))
                     PeqResponseGraph(
                         bands = bands,
                         selectedBandIndex = selectedBandIndex,
@@ -126,55 +145,57 @@ fun PeqScreen(
             }
         }
 
-        // Band Selector Chips
+        // Reactive Shape-Morphing Band Selector Pills
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(bands, key = { it.index }) { band ->
                     val freqLabel = if (band.frequencyHz >= 1000) {
                         "${"%.1f".format(band.frequencyHz / 1000f)}k"
                     } else {
                         "${band.frequencyHz}"
                     }
-                    FilterChip(
+                    ExpressiveMorphToggle(
                         selected = band.index == selectedBandIndex,
                         onClick = { selectedBandIndex = band.index },
-                        label = { Text("B${band.index + 1} · $freqLabel · ${"%+.1f".format(band.gainDb)}dB") },
+                        label = "B${band.index + 1} · $freqLabel · ${"%+.1f".format(band.gainDb)}dB",
                     )
                 }
             }
         }
 
-        // Selected Band Controls
+        // Selected Band Parameters (Expressive grouped pill card)
         item {
-            ElevatedCard(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+            ExpressivePillSection {
+                ExpressivePillItem(position = 0, totalCount = 2) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Band ${selectedBand.index + 1} Parameters", style = MaterialTheme.typography.titleMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            EqFilterType.entries.forEach { ft ->
-                                FilterChip(
+                        AnimatedContent(
+                            targetState = selectedBand.index + 1,
+                            transitionSpec = {
+                                fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) togetherWith
+                                    fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+                            },
+                            label = "band_title",
+                        ) { bandNum ->
+                            Text("Band $bandNum Parameters", style = MaterialTheme.typography.titleMedium)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            EqFilterType.entries.forEachIndexed { idx, ft ->
+                                ExpressiveMorphToggle(
                                     selected = selectedBand.filterType == ft,
                                     onClick = { onUpdateBand(selectedBand.index, null, null, null, ft) },
-                                    label = { Text(ft.shortLabel) },
+                                    label = ft.shortLabel,
+                                    connectedIndex = idx,
+                                    connectedCount = EqFilterType.entries.size,
                                 )
                             }
                         }
                     }
 
-                    // Frequency (log slider 20..20000)
+                    Spacer(Modifier.height(14.dp))
                     val logMin = ln(20f)
                     val logMax = ln(20_000f)
                     val freqNorm = ((ln(selectedBand.frequencyHz.toFloat()) - logMin) / (logMax - logMin)).coerceIn(0f, 1f)
@@ -188,8 +209,7 @@ fun PeqScreen(
                             onUpdateBand(selectedBand.index, hz, null, null, null)
                         },
                     )
-
-                    // Gain (-12..+12 dB)
+                    Spacer(Modifier.height(8.dp))
                     LabeledSlider(
                         label = "Gain",
                         valueText = "${"%+.1f".format(selectedBand.gainDb)} dB",
@@ -200,8 +220,7 @@ fun PeqScreen(
                             onUpdateBand(selectedBand.index, null, snapped, null, null)
                         },
                     )
-
-                    // Q Factor (0.2..10.0)
+                    Spacer(Modifier.height(8.dp))
                     LabeledSlider(
                         label = "Q Factor",
                         valueText = "%.3f".format(selectedBand.qFactor),
@@ -211,79 +230,104 @@ fun PeqScreen(
                             onUpdateBand(selectedBand.index, null, null, q, null)
                         },
                     )
+                }
 
-                    // Auto Pre-Gain
+                ExpressivePillItem(
+                    position = 1,
+                    totalCount = 2,
+                    onClick = { onSetAutoPreGain(!state.peq.autoPreGain) },
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column {
-                            Text("Auto Pre-Gain", style = MaterialTheme.typography.titleSmall)
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Auto Pre-Gain", style = MaterialTheme.typography.titleMedium)
                             Text(
                                 "Prevents clipping (-(peak + 0.2) dB)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Switch(
+                        ExpressiveSwitch(
                             checked = state.peq.autoPreGain,
                             onCheckedChange = onSetAutoPreGain,
                         )
                     }
-                    if (!state.peq.autoPreGain) {
-                        LabeledSlider(
-                            label = "Manual Pre-Gain",
-                            valueText = "${"%+.1f".format(state.peq.preGainDb)} dB",
-                            value = state.peq.preGainDb,
-                            valueRange = -12f..0f,
-                            onValueChange = { onSetManualPreGain((it * 10f).toInt() / 10f) },
-                        )
+                    AnimatedVisibility(
+                        visible = !state.peq.autoPreGain,
+                        enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                            fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                        exit = shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                            fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                    ) {
+                        Column {
+                            Spacer(Modifier.height(10.dp))
+                            LabeledSlider(
+                                label = "Manual Pre-Gain",
+                                valueText = "${"%+.1f".format(state.peq.preGainDb)} dB",
+                                value = state.peq.preGainDb,
+                                valueRange = -12f..0f,
+                                onValueChange = { onSetManualPreGain((it * 10f).toInt() / 10f) },
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Actions: Apply / Reset / AutoEQ Import & Export
+        // Reactive Expressive Action Buttons
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
+                ExpressiveActionButton(
                     onClick = onApply,
+                    style = ExpressiveButtonStyle.PRIMARY,
                     enabled = !state.isBusy,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Rounded.Check, contentDescription = null)
+                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (state.activeProfile == DeviceProfile.JBL_TUNE_520BT) "Apply Custom EQ to JBL 520BT (P3 0x41)" else "Apply Custom PEQ to Earbuds (0x3F)")
+                    Text(
+                        if (state.activeProfile == DeviceProfile.JBL_TUNE_520BT) {
+                            "Apply Custom EQ to JBL 520BT"
+                        } else {
+                            "Apply Custom PEQ to Earbuds"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    FilledTonalButton(
+                    ExpressiveActionButton(
                         onClick = { showImportDialog = true },
+                        style = ExpressiveButtonStyle.TONAL,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Icon(Icons.Rounded.FileUpload, contentDescription = null)
+                        Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Import AutoEQ")
+                        Text("Import AutoEQ", style = MaterialTheme.typography.labelLarge)
                     }
-                    OutlinedButton(
+                    ExpressiveActionButton(
                         onClick = { clipboard.setText(AnnotatedString(onExportAutoEq())) },
+                        style = ExpressiveButtonStyle.OUTLINED,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = null)
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Copy APO")
+                        Text("Copy APO", style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                OutlinedButton(
+                ExpressiveActionButton(
                     onClick = onResetFlat,
+                    style = ExpressiveButtonStyle.OUTLINED,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Rounded.RestartAlt, contentDescription = null)
+                    Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Reset Flat (0 dB)")
+                    Text("Reset Flat (0 dB)", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -329,9 +373,24 @@ private fun LabeledSlider(
     onValueChange: (Float) -> Unit,
 ) {
     Column {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(label, style = MaterialTheme.typography.labelLarge)
-            Text(valueText, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                )
+            }
         }
         Slider(value = value, onValueChange = onValueChange, valueRange = valueRange)
     }
