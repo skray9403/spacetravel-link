@@ -172,12 +172,10 @@ fun PeqScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val titleFade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
                         AnimatedContent(
                             targetState = selectedBand.index + 1,
-                            transitionSpec = {
-                                fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) togetherWith
-                                    fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
-                            },
+                            transitionSpec = { fadeIn(titleFade) togetherWith fadeOut(titleFade) },
                             label = "band_title",
                         ) { bandNum ->
                             Text("Band $bandNum Parameters", style = MaterialTheme.typography.titleMedium)

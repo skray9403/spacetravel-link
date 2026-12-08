@@ -99,12 +99,10 @@ fun ControlsScreen(
                             }
                         }
                         Spacer(Modifier.height(10.dp))
+                        val detailFade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
                         AnimatedContent(
                             targetState = state.jblSmartAudioMode.detail,
-                            transitionSpec = {
-                                fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) togetherWith
-                                    fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
-                            },
+                            transitionSpec = { fadeIn(detailFade) togetherWith fadeOut(detailFade) },
                             label = "smart_audio_detail",
                         ) { detail ->
                             Surface(
