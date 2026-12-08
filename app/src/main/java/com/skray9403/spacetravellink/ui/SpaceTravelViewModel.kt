@@ -36,6 +36,7 @@ class SpaceTravelViewModel(application: Application) : AndroidViewModel(applicat
     fun setJblSmartAudioMode(mode: JblSmartAudioMode) = repository.setJblSmartAudioMode(mode)
     fun setJblVoicePrompts(enabled: Boolean) = repository.setJblVoicePrompts(enabled)
     fun setJblAutoPowerOff(enabled: Boolean, minutes: Int) = repository.setJblAutoPowerOff(enabled, minutes)
+    fun setJblLrBalance(enabled: Boolean, level: Int) = repository.setJblLrBalance(enabled, level)
 
     fun updateBand(index: Int, freqHz: Int? = null, gainDb: Float? = null, qFactor: Float? = null, type: EqFilterType? = null) {
         repository.updateLocalPeq { cfg ->

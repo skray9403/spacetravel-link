@@ -121,6 +121,76 @@ object JblProtocol3 {
         return frame(Cmd.AUTO_POWER_OFF, byteArrayOf(packed.toByte()))
     }
 
+    fun getLrBalance(): ByteArray = frame(Cmd.LR_BALANCE, byteArrayOf(0x01))
+    fun setLrBalance(enabled: Boolean, level: Int): ByteArray =
+        frame(Cmd.LR_BALANCE, byteArrayOf(0x00, 0x01, if (enabled) 0x01 else 0x00, 0x02, (level.coerceIn(0, 100) and 0xFF).toByte()))
+
+    data class DeviceStatusSummary(
+        val autoOffEnabled: Boolean? = null,
+        val autoOffMinutes: Int? = null,
+        val eqPresetId: Int? = null,
+    )
+
+    fun parseDeviceStatusSummary(payload: ByteArray): DeviceStatusSummary? {
+        if (payload.isEmpty()) return null
+        val type = payload[0].toInt() and 0xFF
+        val d = payload.copyOfRange(1, payload.size)
+        return when (type) {
+            0x30 -> {
+                if (d.size < 4) return null
+                val autoByte = d[2].toInt() and 0xFF
+                val autoOn = if (autoByte != 0xFF) (autoByte and 0x80) != 0 else null
+                val autoMins = if (autoByte != 0xFF) (autoByte and 0x7F) else null
+                val eqId = d[3].toInt() and 0xFF
+                DeviceStatusSummary(autoOffEnabled = autoOn, autoOffMinutes = autoMins, eqPresetId = eqId)
+            }
+            0x33 -> {
+                if (d.isEmpty()) return null
+                if (d.size == 1) {
+                    val b = d[0].toInt() and 0xFF
+                    DeviceStatusSummary(autoOffEnabled = (b and 0x80) != 0, autoOffMinutes = b and 0x7F)
+                } else {
+                    val on = (d[0].toInt() and 0xFF) != 0
+                    val mins = (d[1].toInt() and 0xFF) or (if (d.size >= 3) ((d[2].toInt() and 0xFF) shl 8) else 0)
+                    DeviceStatusSummary(autoOffEnabled = on, autoOffMinutes = mins)
+                }
+            }
+            0x34 -> {
+                if (d.isEmpty()) return null
+                DeviceStatusSummary(eqPresetId = d[0].toInt() and 0xFF)
+            }
+            else -> null
+        }
+    }
+
+    fun parseSmartSwitch(payload: ByteArray): JblSmartAudioMode? {
+        val d = skipSub(payload)
+        if (d.size < 6) return null
+        val aac = (d[0].toInt() and 0xFF) or ((d[1].toInt() and 0xFF) shl 8)
+        val lat = (d[4].toInt() and 0xFF) or ((d[5].toInt() and 0xFF) shl 8)
+        return when {
+            lat in 1..95 -> JblSmartAudioMode.VIDEO
+            aac >= 240 -> JblSmartAudioMode.AUDIO
+            else -> JblSmartAudioMode.NORMAL
+        }
+    }
+
+    fun parseLrBalance(payload: ByteArray): Pair<Boolean, Int>? {
+        val d = skipSub(payload)
+        var on: Boolean? = null
+        var lvl: Int? = null
+        var i = 0
+        while (i + 1 < d.size) {
+            when (d[i].toInt() and 0xFF) {
+                1 -> on = (d[i + 1].toInt() and 0xFF) != 0
+                2 -> lvl = (d[i + 1].toInt() and 0xFF)
+            }
+            i += 2
+        }
+        if (on == null && lvl == null) return null
+        return (on ?: false) to (lvl ?: 50)
+    }
+
     fun getSmartSwitch(): ByteArray = frame(Cmd.SMART_SWITCH_GET)
     fun setSmartSwitch(mode: JblSmartAudioMode): ByteArray {
         val b = mode.bitrate

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +36,7 @@ fun ControlsScreen(
     onSelectJblSmartAudio: (JblSmartAudioMode) -> Unit,
     onToggleJblVoicePrompts: (Boolean) -> Unit,
     onSetJblAutoPowerOff: (Boolean, Int) -> Unit,
+    onSetJblLrBalance: (Boolean, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isJbl = state.activeProfile == DeviceProfile.JBL_TUNE_520BT
@@ -133,6 +135,52 @@ fun ControlsScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            item {
+                ExpressivePillSection {
+                    ExpressivePillItem(position = 0, totalCount = 1) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Left / Right Sound Balance", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Harman P3 0xA8 · Shift stereo balance left or right",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = state.jblLrBalanceEnabled,
+                                onCheckedChange = { onSetJblLrBalance(it, state.jblLrBalanceLevel) },
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        val centered = state.jblLrBalanceLevel - 50
+                        val balanceLabel = when {
+                            centered < 0 -> "L ${-centered}"
+                            centered > 0 -> "R +$centered"
+                            else -> "Center (0)"
+                        }
+                        Slider(
+                            value = state.jblLrBalanceLevel.toFloat(),
+                            onValueChange = { onSetJblLrBalance(true, it.toInt()) },
+                            valueRange = 0f..100f,
+                            enabled = state.jblLrBalanceEnabled,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("L", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(balanceLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text("R", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

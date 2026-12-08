@@ -156,6 +156,8 @@ data class DeviceUiState(
     val jblVoicePromptsEnabled: Boolean = true,
     val jblAutoPowerOffEnabled: Boolean = true,
     val jblAutoPowerOffMinutes: Int = 30,
+    val jblLrBalanceEnabled: Boolean = false,
+    val jblLrBalanceLevel: Int = 50,
     val isBusy: Boolean = false,
     val statusMessage: String? = null,
     val logs: List<GaiaLogEntry> = emptyList(),

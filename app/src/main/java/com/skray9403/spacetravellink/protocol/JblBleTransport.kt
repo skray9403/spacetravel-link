@@ -44,6 +44,7 @@ class JblBleTransport(private val context: Context) {
     private var gatt: BluetoothGatt? = null
     private var writeChar: BluetoothGattCharacteristic? = null
     private var notifyChar: BluetoothGattCharacteristic? = null
+    @Volatile private var lastMacAddress: String? = null
 
     private val _frames = MutableSharedFlow<JblProtocol3.ParsedFrame>(extraBufferCapacity = 64)
     val frames: SharedFlow<JblProtocol3.ParsedFrame> = _frames.asSharedFlow()
@@ -112,6 +113,7 @@ class JblBleTransport(private val context: Context) {
     @SuppressLint("MissingPermission")
     suspend fun connect(macAddress: String): Result<Unit> = withContext(Dispatchers.IO) {
         disconnect()
+        lastMacAddress = macAddress
         val btAdapter = adapter ?: return@withContext Result.failure(IllegalStateException("Bluetooth adapter unavailable"))
         val device = try {
             resolveJblLeDevice(btAdapter, macAddress)
@@ -228,6 +230,12 @@ class JblBleTransport(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     suspend fun sendFrame(bytes: ByteArray, label: String = "JBL P3"): Boolean = writeMutex.withLock {
+        if (!isConnected || gatt == null || writeChar == null) {
+            val mac = lastMacAddress ?: return false
+            emitLog("INFO", "JBL BLE link dropped — auto-reconnecting…", mac)
+            val reconnected = connect(mac)
+            if (reconnected.isFailure) return false
+        }
         val g = gatt ?: return false
         val wc = writeChar ?: return false
         return withContext(Dispatchers.IO) {

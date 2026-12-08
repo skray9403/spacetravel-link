@@ -139,6 +139,7 @@ fun SpaceTravelApp(vm: SpaceTravelViewModel = viewModel()) {
                             onSelectJblSmartAudio = vm::setJblSmartAudioMode,
                             onToggleJblVoicePrompts = vm::setJblVoicePrompts,
                             onSetJblAutoPowerOff = vm::setJblAutoPowerOff,
+                            onSetJblLrBalance = vm::setJblLrBalance,
                         )
                     }
                 }

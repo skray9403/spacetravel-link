@@ -276,6 +276,8 @@ class SpaceTravelRepository(
         jblTransport.sendFrame(JblProtocol3.getVoicePrompt(), "JBL Voice Prompt (0x93)")
         delay(120L)
         jblTransport.sendFrame(JblProtocol3.getSmartSwitch(), "JBL Smart Switch (0x82)")
+        delay(120L)
+        jblTransport.sendFrame(JblProtocol3.getLrBalance(), "JBL L/R Balance (0xA8)")
         _state.update { it.copy(isBusy = false, statusMessage = "Synced with JBL Tune 520BT") }
     }
 
@@ -306,6 +308,45 @@ class SpaceTravelRepository(
                     _state.update { it.copy(jblAutoPowerOffEnabled = on, jblAutoPowerOffMinutes = mins) }
                 }
             }
+            JblProtocol3.Cmd.DEVICE_STATUS_RET -> {
+                JblProtocol3.parseDeviceStatusSummary(frame.payload)?.let { summary ->
+                    _state.update {
+                        it.copy(
+                            activePresetId = summary.eqPresetId ?: it.activePresetId,
+                            jblAutoPowerOffEnabled = summary.autoOffEnabled ?: it.jblAutoPowerOffEnabled,
+                            jblAutoPowerOffMinutes = summary.autoOffMinutes ?: it.jblAutoPowerOffMinutes,
+                        )
+                    }
+                }
+            }
+            JblProtocol3.Cmd.SMART_SWITCH_RET -> {
+                JblProtocol3.parseSmartSwitch(frame.payload)?.let { mode ->
+                    _state.update { it.copy(jblSmartAudioMode = mode) }
+                }
+            }
+            JblProtocol3.Cmd.LR_BALANCE -> {
+                JblProtocol3.parseLrBalance(frame.payload)?.let { (on, lvl) ->
+                    _state.update { it.copy(jblLrBalanceEnabled = on, jblLrBalanceLevel = lvl) }
+                }
+            }
+        }
+    }
+
+    fun setJblLrBalance(enabled: Boolean, level: Int) {
+        val clamped = level.coerceIn(0, 100)
+        if (_state.value.connectionStatus == ConnectionStatus.DEMO) {
+            _state.update {
+                it.copy(
+                    jblLrBalanceEnabled = enabled,
+                    jblLrBalanceLevel = clamped,
+                    statusMessage = "Demo L/R Balance → ${if (enabled) "${clamped - 50}" else "Off"}",
+                )
+            }
+            return
+        }
+        _state.update { it.copy(jblLrBalanceEnabled = enabled, jblLrBalanceLevel = clamped) }
+        scope.launch {
+            jblTransport.sendFrame(JblProtocol3.setLrBalance(enabled, clamped), "JBL L/R Balance SET ($enabled, $clamped)")
         }
     }
 
@@ -373,6 +414,8 @@ class SpaceTravelRepository(
         _state.update { it.copy(jblAutoPowerOffEnabled = enabled, jblAutoPowerOffMinutes = clampedMins) }
         scope.launch {
             jblTransport.sendFrame(JblProtocol3.setAutoPowerOff(enabled, clampedMins), "JBL Auto Power Off SET")
+            delay(250L)
+            jblTransport.sendFrame(JblProtocol3.getDeviceStatusSummary(), "JBL Status Readback (0x21)")
         }
     }
 
