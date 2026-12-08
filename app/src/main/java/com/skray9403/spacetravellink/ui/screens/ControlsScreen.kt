@@ -162,7 +162,7 @@ fun ControlsScreen(
                             )
                         }
                         Spacer(Modifier.height(8.dp))
-                        val centered = state.jblLrBalanceLevel - 50
+                        val centered = state.jblLrBalanceLevel - 100
                         val balanceLabel = when {
                             centered < 0 -> "L ${-centered}"
                             centered > 0 -> "R +$centered"
@@ -171,7 +171,7 @@ fun ControlsScreen(
                         Slider(
                             value = state.jblLrBalanceLevel.toFloat(),
                             onValueChange = { onSetJblLrBalance(true, it.toInt()) },
-                            valueRange = 0f..100f,
+                            valueRange = 0f..200f,
                             enabled = state.jblLrBalanceEnabled,
                         )
                         Row(

@@ -123,7 +123,7 @@ object JblProtocol3 {
 
     fun getLrBalance(): ByteArray = frame(Cmd.LR_BALANCE, byteArrayOf(0x01))
     fun setLrBalance(enabled: Boolean, level: Int): ByteArray =
-        frame(Cmd.LR_BALANCE, byteArrayOf(0x00, 0x01, if (enabled) 0x01 else 0x00, 0x02, (level.coerceIn(0, 100) and 0xFF).toByte()))
+        frame(Cmd.LR_BALANCE, byteArrayOf(0x00, 0x01, if (enabled) 0x01 else 0x00, 0x02, (level.coerceIn(0, 200) and 0xFF).toByte()))
 
     data class DeviceStatusSummary(
         val autoOffEnabled: Boolean? = null,
@@ -188,7 +188,7 @@ object JblProtocol3 {
             i += 2
         }
         if (on == null && lvl == null) return null
-        return (on ?: false) to (lvl ?: 50)
+        return (on ?: false) to (lvl ?: 100)
     }
 
     fun getSmartSwitch(): ByteArray = frame(Cmd.SMART_SWITCH_GET)

@@ -333,13 +333,13 @@ class SpaceTravelRepository(
     }
 
     fun setJblLrBalance(enabled: Boolean, level: Int) {
-        val clamped = level.coerceIn(0, 100)
+        val clamped = level.coerceIn(0, 200)
         if (_state.value.connectionStatus == ConnectionStatus.DEMO) {
             _state.update {
                 it.copy(
                     jblLrBalanceEnabled = enabled,
                     jblLrBalanceLevel = clamped,
-                    statusMessage = "Demo L/R Balance → ${if (enabled) "${clamped - 50}" else "Off"}",
+                    statusMessage = "Demo L/R Balance → ${if (enabled) "${clamped - 100}" else "Off"}",
                 )
             }
             return
