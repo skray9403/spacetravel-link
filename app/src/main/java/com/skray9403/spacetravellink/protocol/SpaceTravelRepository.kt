@@ -3,10 +3,12 @@ package com.skray9403.spacetravellink.protocol
 import android.content.ComponentName
 import android.content.Context
 import android.service.quicksettings.TileService
+import android.util.Log
 import com.skray9403.spacetravellink.system.SpaceTravelTileService
 import com.skray9403.spacetravellink.widget.SpaceTravelWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,17 +16,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Zero-polling, event-driven dual-device repository:
- * - MOONDROP Space Travel 2 via Qualcomm GAIA v3 (Classic Bluetooth SPP + push notifications)
+ * Event-driven dual-device repository with foreground-only live ANC sync and SPP auto-recovery:
+ * - MOONDROP Space Travel 2 via Qualcomm GAIA v3 (Classic Bluetooth SPP)
  * - JBL Tune 520BT via Harman Protocol 3 (BLE GATT + characteristic notifications)
  */
 class SpaceTravelRepository private constructor(
     private val appContext: Context,
 ) {
     companion object {
+        private const val TAG = "SpaceTravelLink"
+
         @Volatile
         private var instance: SpaceTravelRepository? = null
 
@@ -54,12 +59,24 @@ class SpaceTravelRepository private constructor(
 
     @Volatile
     private var loggingEnabled: Boolean = false
+    @Volatile
+    private var foregroundActive: Boolean = false
+    @Volatile
+    private var manualDisconnect: Boolean = false
+    @Volatile
+    private var lastAncWriteMs: Long = 0L
+
     private var lastSurfaceSnapshot: SurfaceSnapshot? = null
+    private var ancWriteJob: Job? = null
+    private var multipointWriteJob: Job? = null
+    private var foregroundSyncJob: Job? = null
+    private var reconnectJob: Job? = null
 
     private val gaiaTransport = SppGaiaTransport(
         context = appContext,
         scope = scope,
         onNotification = ::handleGaiaNotification,
+        onDisconnected = ::handleUnexpectedSppDisconnect,
         isLoggingEnabled = { loggingEnabled },
         onLog = ::appendLog,
     )
@@ -73,6 +90,94 @@ class SpaceTravelRepository private constructor(
 
     fun setLoggingEnabled(enabled: Boolean) {
         loggingEnabled = enabled
+    }
+
+    /**
+     * Foreground-only lightweight sync for Space Travel 2:
+     * Space Travel 2 does not push GAIA AUDIO_CURATION notifications on earbud touch changes,
+     * so while the UI is actively visible we poll ANC every 2.5s (and battery every ~15s).
+     * Cancels completely on ON_PAUSE for zero background battery drain.
+     */
+    fun setForegroundActive(active: Boolean) {
+        foregroundActive = active
+        if (!active) {
+            foregroundSyncJob?.cancel()
+            foregroundSyncJob = null
+            return
+        }
+        startForegroundSyncIfNeeded()
+    }
+
+    private fun startForegroundSyncIfNeeded() {
+        if (!foregroundActive) return
+        if (foregroundSyncJob?.isActive == true) return
+        foregroundSyncJob = scope.launch {
+            var tick = 0
+            while (isActive && foregroundActive) {
+                val snap = _state.value
+                if (snap.connectionStatus == ConnectionStatus.CONNECTED &&
+                    snap.activeProfile == DeviceProfile.MOONDROP_SPACE_TRAVEL_2
+                ) {
+                    if (!gaiaTransport.isConnected && snap.deviceAddress.isNotBlank()) {
+                        attemptSppReconnect(snap.deviceAddress, reason = "foreground resume")
+                    } else if (!snap.isBusy && (System.currentTimeMillis() - lastAncWriteMs) > 1_200L) {
+                        fetchAncMode()
+                        if (tick % 6 == 0) {
+                            fetchBattery()
+                        }
+                    }
+                    tick++
+                }
+                delay(2_500L)
+            }
+        }
+    }
+
+    private fun handleUnexpectedSppDisconnect(reason: String) {
+        if (manualDisconnect) return
+        val snap = _state.value
+        if (snap.activeProfile != DeviceProfile.MOONDROP_SPACE_TRAVEL_2) return
+        val addr = snap.deviceAddress
+        if (addr.isBlank()) return
+        // If a multipoint toggle is actively managing its own reconnect, let it handle recovery.
+        if (multipointWriteJob?.isActive == true) return
+        Log.d(TAG, "Scheduling SPP auto-reconnect ($reason) for $addr")
+        attemptSppReconnect(addr, reason)
+    }
+
+    private fun attemptSppReconnect(address: String, reason: String) {
+        if (reconnectJob?.isActive == true) return
+        reconnectJob = scope.launch {
+            val delays = longArrayOf(800L, 1_500L, 2_500L)
+            for (waitMs in delays) {
+                if (manualDisconnect) return@launch
+                delay(waitMs)
+                if (gaiaTransport.isConnected) return@launch
+                val connectedNow = listConnectedSupportedDevices().any { it.address.equals(address, ignoreCase = true) }
+                if (!connectedNow) continue
+                val res = gaiaTransport.connect(address)
+                if (res.isSuccess) {
+                    Log.d(TAG, "SPP auto-reconnected ($reason)")
+                    updateState {
+                        it.copy(
+                            connectionStatus = ConnectionStatus.CONNECTED,
+                            statusMessage = "Reconnected — synced",
+                        )
+                    }
+                    fetchAncMode()
+                    fetchBattery()
+                    return@launch
+                }
+            }
+            if (!gaiaTransport.isConnected && !manualDisconnect) {
+                updateState {
+                    it.copy(
+                        connectionStatus = ConnectionStatus.DISCONNECTED,
+                        statusMessage = "SPP link dropped — tap Connect",
+                    )
+                }
+            }
+        }
     }
 
     private fun appendLog(entry: GaiaLogEntry) {
@@ -110,6 +215,7 @@ class SpaceTravelRepository private constructor(
     private fun handleGaiaNotification(frame: GaiaFrame) {
         when (frame.featureId) {
             GaiaConstants.Feature.AUDIO_CURATION -> {
+                if (System.currentTimeMillis() - lastAncWriteMs < 1_000L) return
                 if (frame.payload.isNotEmpty() && (frame.commandId == 0x01 || frame.commandId == 0x03)) {
                     val raw = frame.payload[0].toInt() and 0xFF
                     if (raw in 0..2) {
@@ -117,8 +223,10 @@ class SpaceTravelRepository private constructor(
                     }
                 }
                 scope.launch {
-                    delay(60L)
-                    fetchAncMode()
+                    delay(120L)
+                    if (System.currentTimeMillis() - lastAncWriteMs >= 1_000L) {
+                        fetchAncMode()
+                    }
                 }
             }
             GaiaConstants.Feature.BATTERY -> {
@@ -142,6 +250,12 @@ class SpaceTravelRepository private constructor(
                 if (frame.commandId == 0x01 && frame.payload.isNotEmpty()) {
                     val presetId = frame.payload[0].toInt() and 0xFF
                     updateState { it.copy(activePresetId = presetId) }
+                }
+            }
+            GaiaConstants.Feature.ONEBRINGTWO -> {
+                if (frame.payload.isNotEmpty()) {
+                    val enabled = (frame.payload[0].toInt() and 0xFF) == 1
+                    _state.update { it.copy(dualDeviceEnabled = enabled) }
                 }
             }
         }
@@ -262,8 +376,11 @@ class SpaceTravelRepository private constructor(
 
     fun connect(device: PairedBluetoothDevice) {
         val detectedProfile = DeviceProfile.detectFromName(device.name, _state.value.activeProfile)
+        manualDisconnect = false
+        reconnectJob?.cancel()
         scope.launch {
             disconnectInternal()
+            manualDisconnect = false
             updateState {
                 it.copy(
                     activeProfile = detectedProfile,
@@ -314,11 +431,16 @@ class SpaceTravelRepository private constructor(
                     )
                 }
                 syncAllGaiaState()
+                startForegroundSyncIfNeeded()
             }
         }
     }
 
     private fun disconnectInternal() {
+        manualDisconnect = true
+        reconnectJob?.cancel()
+        ancWriteJob?.cancel()
+        multipointWriteJob?.cancel()
         gaiaTransport.disconnect()
         jblTransport.disconnect()
     }
@@ -475,7 +597,7 @@ class SpaceTravelRepository private constructor(
     private suspend fun syncAllGaiaState() {
         _state.update { it.copy(isBusy = true) }
         gaiaTransport.sendCommand(GaiaConstants.Feature.BASIC, GaiaConstants.BasicCmd.GET_SUPPORTED_FEATURES)?.let { resp ->
-            if (resp.payload.size >= 3) {
+            if (resp.packetType == GaiaConstants.TYPE_RESPONSE && resp.payload.size >= 3) {
                 val pairs = ArrayList<Pair<Int, Int>>((resp.payload.size - 1) / 2)
                 var i = 1
                 while (i + 1 < resp.payload.size) {
@@ -491,11 +613,16 @@ class SpaceTravelRepository private constructor(
         fetchEqPresetsAndActive()
         fetchPeqBands()
         fetchDacGain()
-        registerGaiaNotifications()
+        // Query ONEBRINGTWO (0x14) last so core state is already synced even if firmware resets SPP.
+        if (_state.value.supportedFeatures.any { it.first == GaiaConstants.Feature.ONEBRINGTWO }) {
+            fetchMultipoint()
+        }
+        // Fire-and-forget: Space Travel 2 returns NO_RESPONSE to REGISTER_NOTIFICATION; never stall writeMutex.
+        registerGaiaNotificationsFireAndForget()
         _state.update { it.copy(isBusy = false, statusMessage = "Synced with earbuds") }
     }
 
-    private suspend fun registerGaiaNotifications() {
+    private suspend fun registerGaiaNotificationsFireAndForget() {
         val features = intArrayOf(
             GaiaConstants.Feature.AUDIO_CURATION,
             GaiaConstants.Feature.BATTERY,
@@ -506,14 +633,14 @@ class SpaceTravelRepository private constructor(
                 featureId = GaiaConstants.Feature.BASIC,
                 commandId = GaiaConstants.BasicCmd.REGISTER_NOTIFICATION,
                 payload = byteArrayOf(feat.toByte()),
-                expectResponse = true,
-                timeoutMs = 600L,
+                expectResponse = false,
             )
         }
     }
 
     private suspend fun fetchBattery() {
         val resp = gaiaTransport.sendCommand(GaiaConstants.Feature.BATTERY, GaiaConstants.BatteryCmd.GET_BATTERY_LEVELS) ?: return
+        if (resp.packetType != GaiaConstants.TYPE_RESPONSE) return
         var left = _state.value.battery.leftPercent
         var right = _state.value.battery.rightPercent
         var i = 0
@@ -529,16 +656,23 @@ class SpaceTravelRepository private constructor(
         updateState { it.copy(battery = BatteryState(leftPercent = left, rightPercent = right)) }
     }
 
-    private suspend fun fetchAncMode() {
-        val resp = gaiaTransport.sendCommand(GaiaConstants.Feature.AUDIO_CURATION, GaiaConstants.AudioCurationCmd.GET_CURRENT_MODE) ?: return
-        if (resp.payload.isNotEmpty()) {
-            val mode = AncMode.fromGetByte(resp.payload[0].toInt() and 0xFF)
-            updateState { it.copy(ancMode = mode) }
-        }
+    private suspend fun fetchAncMode(): AncMode? {
+        val resp = gaiaTransport.sendCommand(
+            featureId = GaiaConstants.Feature.AUDIO_CURATION,
+            commandId = GaiaConstants.AudioCurationCmd.GET_CURRENT_MODE,
+            timeoutMs = 1_200L,
+        ) ?: return null
+        if (resp.packetType != GaiaConstants.TYPE_RESPONSE || resp.payload.isEmpty()) return null
+        val raw = resp.payload[0].toInt() and 0xFF
+        if (raw !in 0..2) return null
+        val mode = AncMode.fromGetByte(raw)
+        updateState { it.copy(ancMode = mode) }
+        return mode
     }
 
     private suspend fun fetchAncCycleConfig() {
         val resp = gaiaTransport.sendCommand(GaiaConstants.Feature.AUDIO_CURATION, GaiaConstants.AudioCurationCmd.GET_ACTION_CONFIG) ?: return
+        if (resp.packetType != GaiaConstants.TYPE_RESPONSE) return
         if (resp.payload.size >= 5) {
             _state.update {
                 it.copy(
@@ -567,8 +701,9 @@ class SpaceTravelRepository private constructor(
                 commandId = GaiaConstants.AudioCurationCmd.SET_ACTION_CONFIG,
                 payload = config.toWireBytes(),
                 expectResponse = true,
+                timeoutMs = 1_000L,
             )
-            delay(180L)
+            delay(250L)
             fetchAncCycleConfig()
         }
     }
@@ -578,22 +713,35 @@ class SpaceTravelRepository private constructor(
             updateState { it.copy(ancMode = mode, statusMessage = "Demo ANC → ${mode.label}") }
             return
         }
+        lastAncWriteMs = System.currentTimeMillis()
         updateState { it.copy(ancMode = mode) }
-        scope.launch {
+        ancWriteJob?.cancel()
+        ancWriteJob = scope.launch {
+            if (!gaiaTransport.isConnected) {
+                val addr = _state.value.deviceAddress
+                if (addr.isNotBlank()) {
+                    gaiaTransport.connect(addr)
+                }
+            }
             gaiaTransport.sendCommand(
                 featureId = GaiaConstants.Feature.AUDIO_CURATION,
                 commandId = GaiaConstants.AudioCurationCmd.SET_MODE,
                 payload = byteArrayOf(mode.setBitmask),
                 expectResponse = false,
             )
-            delay(180L)
-            fetchAncMode()
+            // Space Travel 2 DSP + voice prompt takes ~350-500ms to settle; avoid reading back stale state.
+            delay(450L)
+            val confirmed = fetchAncMode()
+            if (confirmed != mode) {
+                delay(450L)
+                fetchAncMode()
+            }
         }
     }
 
     private suspend fun fetchEqPresetsAndActive() {
         gaiaTransport.sendCommand(GaiaConstants.Feature.MUSIC_PROCESSING, GaiaConstants.MusicProcessingCmd.GET_AVAILABLE_PRESETS)?.let { resp ->
-            if (resp.payload.isNotEmpty()) {
+            if (resp.packetType == GaiaConstants.TYPE_RESPONSE && resp.payload.isNotEmpty()) {
                 val count = minOf(resp.payload[0].toInt() and 0xFF, resp.payload.size - 1)
                 if (count > 0) {
                     val presets = List(count) { idx ->
@@ -605,7 +753,7 @@ class SpaceTravelRepository private constructor(
             }
         }
         gaiaTransport.sendCommand(GaiaConstants.Feature.MUSIC_PROCESSING, GaiaConstants.MusicProcessingCmd.GET_ACTIVE_PRESET)?.let { resp ->
-            if (resp.payload.isNotEmpty()) {
+            if (resp.packetType == GaiaConstants.TYPE_RESPONSE && resp.payload.isNotEmpty()) {
                 _state.update { it.copy(activePresetId = resp.payload[0].toInt() and 0xFF) }
             }
         }
@@ -617,6 +765,7 @@ class SpaceTravelRepository private constructor(
             commandId = GaiaConstants.MusicProcessingCmd.GET_USER_BANDS,
             payload = byteArrayOf(0x00, 0x04),
         ) ?: return
+        if (resp.packetType != GaiaConstants.TYPE_RESPONSE) return
         PeqCodec.decodeBandsPayload(resp.payload)?.let { decoded -> _state.update { it.copy(peq = decoded) } }
     }
 
@@ -638,7 +787,7 @@ class SpaceTravelRepository private constructor(
                     payload = byteArrayOf((presetId and 0xFF).toByte()),
                     expectResponse = false,
                 )
-                delay(180L)
+                delay(220L)
                 fetchEqPresetsAndActive()
                 fetchPeqBands()
             }
@@ -701,9 +850,21 @@ class SpaceTravelRepository private constructor(
 
     private suspend fun fetchDacGain() {
         val resp = gaiaTransport.sendCommand(GaiaConstants.Feature.DAC_GAIN, GaiaConstants.DacGainCmd.GET_DAC_GAIN) ?: return
-        if (resp.payload.isNotEmpty()) {
+        if (resp.packetType == GaiaConstants.TYPE_RESPONSE && resp.payload.isNotEmpty()) {
             _state.update { it.copy(gainLevel = GainLevel.fromWireCode(resp.payload[0].toInt() and 0xFF)) }
         }
+    }
+
+    private suspend fun fetchMultipoint(): Boolean? {
+        val resp = gaiaTransport.sendCommand(
+            featureId = GaiaConstants.Feature.ONEBRINGTWO,
+            commandId = GaiaConstants.MultipointCmd.GET_MULTIPOINT,
+            timeoutMs = 1_200L,
+        ) ?: return null
+        if (resp.packetType != GaiaConstants.TYPE_RESPONSE || resp.payload.isEmpty()) return null
+        val enabled = (resp.payload[0].toInt() and 0xFF) != 0
+        _state.update { it.copy(dualDeviceEnabled = enabled) }
+        return enabled
     }
 
     fun setGainLevelLocal(level: GainLevel) {
@@ -719,6 +880,7 @@ class SpaceTravelRepository private constructor(
                 commandId = GaiaConstants.DacGainCmd.SET_DAC_GAIN,
                 payload = byteArrayOf(level.wireCode.toByte()),
                 expectResponse = true,
+                timeoutMs = 1_000L,
             )
             delay(150L)
             fetchDacGain()
@@ -731,12 +893,51 @@ class SpaceTravelRepository private constructor(
     }
 
     fun setDualDeviceLocal(enabled: Boolean) {
-        val msg = if (_state.value.connectionStatus == ConnectionStatus.DEMO) {
-            "Demo Multipoint → ${if (enabled) "On" else "Off"}"
-        } else {
-            "Space Travel 2 v1.6.0 manages multipoint in firmware (0x14 drops SPP)"
+        if (_state.value.connectionStatus == ConnectionStatus.DEMO) {
+            _state.update {
+                it.copy(
+                    dualDeviceEnabled = enabled,
+                    statusMessage = "Demo Multipoint → ${if (enabled) "On" else "Off"}",
+                )
+            }
+            return
         }
-        _state.update { it.copy(dualDeviceEnabled = enabled, statusMessage = msg) }
+        _state.update {
+            it.copy(
+                dualDeviceEnabled = enabled,
+                statusMessage = if (enabled) "Enabling Dual-Device Multipoint…" else "Disabling Dual-Device Multipoint…",
+            )
+        }
+        if (_state.value.connectionStatus != ConnectionStatus.CONNECTED) return
+        val addr = _state.value.deviceAddress
+        multipointWriteJob?.cancel()
+        multipointWriteJob = scope.launch {
+            if (!gaiaTransport.isConnected && addr.isNotBlank()) {
+                gaiaTransport.connect(addr)
+            }
+            gaiaTransport.sendCommand(
+                featureId = GaiaConstants.Feature.ONEBRINGTWO,
+                commandId = GaiaConstants.MultipointCmd.SET_MULTIPOINT,
+                payload = byteArrayOf(if (enabled) 0x01 else 0x00),
+                expectResponse = false,
+            )
+            // Toggling ONEBRINGTWO can reconfigure the earbud BT stack and momentarily drop SPP.
+            delay(700L)
+            if (!gaiaTransport.isConnected && addr.isNotBlank()) {
+                for (attempt in 1..3) {
+                    delay(800L)
+                    if (gaiaTransport.connect(addr).isSuccess) break
+                }
+            }
+            val confirmed = if (gaiaTransport.isConnected) fetchMultipoint() else null
+            val finalState = confirmed ?: enabled
+            _state.update {
+                it.copy(
+                    dualDeviceEnabled = finalState,
+                    statusMessage = "Dual-Device Multipoint → ${if (finalState) "On" else "Off"}",
+                )
+            }
+        }
     }
 
     fun sendRawCommand(featureOrCmd: Int, commandId: Int, payload: ByteArray) {

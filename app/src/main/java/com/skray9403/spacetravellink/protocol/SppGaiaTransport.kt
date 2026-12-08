@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,20 +21,29 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Zero-overhead Bluetooth Classic SPP (RFCOMM) transport for Qualcomm GAIA v3 frames.
- * Shares the repository CoroutineScope and only formats debug logs when Protocol Lab is open.
+ * Reports unexpected RFCOMM drops via [onDisconnected] so the repository can auto-recover.
  */
 class SppGaiaTransport(
     private val context: Context,
     private val scope: CoroutineScope,
     private val onNotification: (GaiaFrame) -> Unit,
+    private val onDisconnected: (String) -> Unit = {},
     private val isLoggingEnabled: () -> Boolean,
     private val onLog: (GaiaLogEntry) -> Unit,
 ) {
+    companion object {
+        private const val TAG = "SpaceTravelLink"
+    }
+
     private val writeMutex = Mutex()
     private val pendingResponses = ConcurrentHashMap<Int, CompletableDeferred<GaiaFrame>>()
 
     @Volatile private var socket: BluetoothSocket? = null
+    @Volatile private var intentionalClose: Boolean = false
     private var readerJob: Job? = null
+
+    val isConnected: Boolean
+        get() = socket?.isConnected == true
 
     private fun adapter(): BluetoothAdapter? =
         (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
@@ -68,14 +78,17 @@ class SppGaiaTransport(
         disconnect()
         val btAdapter = adapter() ?: return@withContext Result.failure(IllegalStateException("Bluetooth adapter unavailable"))
         try {
+            intentionalClose = false
             val rfcomm = btAdapter.getRemoteDevice(address).createRfcommSocketToServiceRecord(GaiaConstants.SPP_UUID)
             btAdapter.cancelDiscovery()
             rfcomm.connect()
             socket = rfcomm
             startReaderLoop(rfcomm)
+            Log.d(TAG, "SPP connected to $address")
             logIfEnabled("INFO") { "Connected SPP RFCOMM to $address" to "" }
             Result.success(Unit)
         } catch (t: Throwable) {
+            Log.w(TAG, "SPP connect failed ($address): ${t.message}")
             logIfEnabled("INFO") { "Connect failed: ${t.message}" to "" }
             disconnect()
             Result.failure(t)
@@ -83,12 +96,25 @@ class SppGaiaTransport(
     }
 
     fun disconnect() {
+        intentionalClose = true
+        closeSocketOnly()
+    }
+
+    private fun closeSocketOnly() {
         readerJob?.cancel()
         readerJob = null
         pendingResponses.values.forEach { it.cancel() }
         pendingResponses.clear()
         try { socket?.close() } catch (_: IOException) {}
         socket = null
+    }
+
+    private fun handleUnexpectedDrop(reason: String) {
+        if (intentionalClose) return
+        Log.w(TAG, "SPP dropped unexpectedly: $reason")
+        logIfEnabled("INFO") { "RFCOMM dropped: $reason" to "" }
+        closeSocketOnly()
+        onDisconnected(reason)
     }
 
     private fun startReaderLoop(rfcomm: BluetoothSocket) {
@@ -99,8 +125,22 @@ class SppGaiaTransport(
             try {
                 while (isActive) {
                     val read = input.read(buf)
-                    if (read <= 0) break
+                    if (read <= 0) {
+                        if (isActive && !intentionalClose) handleUnexpectedDrop("EOF")
+                        break
+                    }
                     parser.feed(buf, read) { frame ->
+                        if (frame.featureId == GaiaConstants.Feature.AUDIO_CURATION ||
+                            frame.featureId == GaiaConstants.Feature.ONEBRINGTWO ||
+                            frame.packetType == GaiaConstants.TYPE_ERROR
+                        ) {
+                            Log.d(
+                                TAG,
+                                "GAIA RX F=0x%02X T=%d C=0x%02X [%s]".format(
+                                    frame.featureId, frame.packetType, frame.commandId, frame.payload.toHex()
+                                )
+                            )
+                        }
                         logIfEnabled("RX") {
                             "F=0x%02X T=%d C=0x%02X (%d B)".format(
                                 frame.featureId, frame.packetType, frame.commandId, frame.payload.size
@@ -115,7 +155,9 @@ class SppGaiaTransport(
                     }
                 }
             } catch (t: Throwable) {
-                if (isActive) logIfEnabled("INFO") { "RFCOMM stream closed: ${t.message}" to "" }
+                if (isActive && !intentionalClose) {
+                    handleUnexpectedDrop(t.message ?: "stream closed")
+                }
             }
         }
     }
@@ -141,13 +183,17 @@ class SppGaiaTransport(
                 val bytes = frame.toRfcommBytes()
                 rfcomm.outputStream.write(bytes)
                 rfcomm.outputStream.flush()
+                if (featureId == GaiaConstants.Feature.AUDIO_CURATION ||
+                    featureId == GaiaConstants.Feature.ONEBRINGTWO
+                ) {
+                    Log.d(TAG, "GAIA TX F=0x%02X C=0x%02X [%s]".format(featureId, commandId, payload.toHex()))
+                }
                 logIfEnabled("TX") {
                     "F=0x%02X C=0x%02X (%d B)".format(featureId, commandId, payload.size) to bytes.toHex()
                 }
                 true
             } catch (e: IOException) {
-                logIfEnabled("INFO") { "SPP write dropped: ${e.message}" to "" }
-                disconnect()
+                handleUnexpectedDrop("write failed: ${e.message}")
                 false
             }
         }

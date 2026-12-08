@@ -71,6 +71,7 @@ class SpaceTravelViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun setLoggingEnabled(enabled: Boolean) = repository.setLoggingEnabled(enabled)
+    fun setForegroundActive(active: Boolean) = repository.setForegroundActive(active)
     fun autoDetectAndConnect() = repository.refreshConnectedDevices(autoConnectIfIdle = true)
     fun pairedDevices(): List<PairedBluetoothDevice> = repository.listPairedDevices()
     fun selectProfile(profile: DeviceProfile) = repository.selectDeviceProfile(profile)
@@ -131,6 +132,7 @@ class SpaceTravelViewModel(application: Application) : AndroidViewModel(applicat
 
     override fun onCleared() {
         finderPlayer.stop()
+        repository.setForegroundActive(false)
         repository.setLoggingEnabled(false)
         try { appContext.unregisterReceiver(aclReceiver) } catch (_: Exception) {}
         super.onCleared()

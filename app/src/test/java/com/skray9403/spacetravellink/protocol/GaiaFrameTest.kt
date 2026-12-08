@@ -21,6 +21,22 @@ class GaiaFrameTest {
     }
 
     @Test
+    fun multipointGetAndSetFramesMatchGaiaOneBringTwoSpec() {
+        val getMp = GaiaFrame.command(
+            featureId = GaiaConstants.Feature.ONEBRINGTWO,
+            commandId = GaiaConstants.MultipointCmd.GET_MULTIPOINT,
+        )
+        assertEquals("FF 03 00 00 00 1D 28 01", getMp.toHexString())
+
+        val setMpOn = GaiaFrame.command(
+            featureId = GaiaConstants.Feature.ONEBRINGTWO,
+            commandId = GaiaConstants.MultipointCmd.SET_MULTIPOINT,
+            payload = byteArrayOf(0x01),
+        )
+        assertEquals("FF 03 00 01 00 1D 28 02 01", setMpOn.toHexString())
+    }
+
+    @Test
     fun streamParserHandlesV4ResponseFrame() {
         val parser = GaiaStreamParser()
         val raw = "FF 04 00 04 00 1D 1B 01 01 64 02 64".hexToByteArrayOrNull()!!

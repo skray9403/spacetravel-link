@@ -72,7 +72,13 @@ object GaiaConstants {
     }
 
     object DacGainCmd {
-        const val GET_DAC_GAIN = 0x01
-        const val SET_DAC_GAIN = 0x02
+        const val GET_DAC_GAIN: Int = 0x01
+        const val SET_DAC_GAIN: Int = 0x02
+    }
+
+    object MultipointCmd {
+        const val GET_MULTIPOINT: Int = 0x01
+        const val SET_MULTIPOINT: Int = 0x02
+        const val GET_CONNECTED_DEVICES: Int = 0x05
     }
 }

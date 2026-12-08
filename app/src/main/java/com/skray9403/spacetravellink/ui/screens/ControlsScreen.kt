@@ -631,7 +631,13 @@ fun ControlsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text("Dual-Device Multipoint", style = MaterialTheme.typography.titleMedium)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text("Dual-Device Multipoint", style = MaterialTheme.typography.titleMedium)
+                                    ExpressiveTagChip("GAIA 0x14")
+                                }
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     "Stay connected to two Bluetooth audio sources simultaneously",
