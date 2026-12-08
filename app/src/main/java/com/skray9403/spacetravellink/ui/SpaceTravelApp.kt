@@ -57,6 +57,8 @@ fun SpaceTravelApp(
     vm: SpaceTravelViewModel = viewModel(),
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val isRinging by vm.isRinging.collectAsStateWithLifecycle()
+    val finderChannel by vm.finderChannel.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableStateOf(RootTab.DEVICE) }
     var isLabOpen by remember { mutableStateOf(false) }
     var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
@@ -175,6 +177,10 @@ fun SpaceTravelApp(
                         )
                         RootTab.CONTROLS -> ControlsScreen(
                             state = state,
+                            isRinging = isRinging,
+                            finderChannel = finderChannel,
+                            onStartRinging = vm::startRinging,
+                            onStopRinging = vm::stopRinging,
                             onSelectGain = vm::setGainLevel,
                             onUpdateAncCycleConfig = vm::setAncCycleConfig,
                             onToggleGameMode = vm::setGameMode,

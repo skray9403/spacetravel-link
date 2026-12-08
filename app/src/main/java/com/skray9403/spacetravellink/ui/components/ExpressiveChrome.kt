@@ -754,8 +754,9 @@ fun ExpressiveMorphToggle(
                 scaleY = pressScale
             },
     ) {
+        val compact = isConnected && connectedCount >= 3 && icon != null
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = Modifier.padding(horizontal = if (compact) 6.dp else 12.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -763,10 +764,10 @@ fun ExpressiveMorphToggle(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(if (compact) 15.dp else 18.dp),
                     tint = contentColor,
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(if (compact) 4.dp else 6.dp))
             } else if (showSelectedCheck) {
                 AnimatedVisibility(
                     visible = selected,
@@ -788,10 +789,11 @@ fun ExpressiveMorphToggle(
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = contentColor,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
         }

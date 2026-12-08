@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BluetoothConnected
 import androidx.compose.material.icons.rounded.BluetoothDisabled
@@ -66,6 +65,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.skray9403.spacetravellink.R
@@ -198,8 +199,12 @@ fun DeviceScreen(
 
                             Text(
                                 text = profile.displayName,
-                                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                             )
                         }
                     }
@@ -336,11 +341,10 @@ fun DeviceScreen(
                     } else {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             ExpressiveBatteryGauge("Left", state.battery.leftPercent, Modifier.weight(1f), icon = Icons.Rounded.Earbuds)
                             ExpressiveBatteryGauge("Right", state.battery.rightPercent, Modifier.weight(1f), icon = Icons.Rounded.Earbuds)
-                            ExpressiveBatteryGauge("Case", state.battery.casePercent, Modifier.weight(1f), icon = Icons.Rounded.BatteryChargingFull)
                         }
                     }
                 }

@@ -1,6 +1,13 @@
 package com.skray9403.spacetravellink.protocol
 
+import android.content.ComponentName
+import android.content.Context
+import android.service.quicksettings.TileService
+import com.skray9403.spacetravellink.system.SpaceTravelTileService
+import com.skray9403.spacetravellink.widget.SpaceTravelWidgetProvider
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -20,7 +27,25 @@ import kotlinx.coroutines.launch
 class SpaceTravelRepository(
     private val gaiaTransport: SppGaiaTransport,
     private val jblTransport: JblBleTransport,
+    private val appContext: Context? = null,
 ) {
+    companion object {
+        @Volatile
+        private var instance: SpaceTravelRepository? = null
+
+        fun getInstance(context: Context): SpaceTravelRepository {
+            return instance ?: synchronized(this) {
+                instance ?: run {
+                    val appCtx = context.applicationContext
+                    SpaceTravelRepository(
+                        gaiaTransport = SppGaiaTransport(appCtx),
+                        jblTransport = JblBleTransport(appCtx),
+                        appContext = appCtx,
+                    ).also { instance = it }
+                }
+            }
+        }
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var batteryPollJob: Job? = null
 
@@ -41,6 +66,89 @@ class SpaceTravelRepository(
         scope.launch {
             jblTransport.frames.collect { frame ->
                 handleJblFrame(frame)
+            }
+        }
+        scope.launch {
+            gaiaTransport.incomingFrames.collect { frame ->
+                if (frame.packetType == GaiaConstants.TYPE_NOTIFICATION) {
+                    handleGaiaNotification(frame)
+                }
+            }
+        }
+        if (appContext != null) {
+            scope.launch {
+                _state
+                    .map { s ->
+                        listOf(
+                            s.activeProfile,
+                            s.connectionStatus,
+                            s.ancMode,
+                            s.jblVoiceAwareLevel,
+                            s.battery.leftPercent,
+                            s.battery.rightPercent,
+                            s.battery.headsetPercent,
+                        )
+                    }
+                    .distinctUntilChanged()
+                    .collect {
+                        notifySystemSurfaces(_state.value)
+                    }
+            }
+        }
+    }
+
+    private fun notifySystemSurfaces(current: DeviceUiState) {
+        val ctx = appContext ?: return
+        try {
+            SpaceTravelWidgetProvider.updateAllWidgets(ctx, current)
+        } catch (_: Throwable) {
+        }
+        try {
+            TileService.requestListeningState(
+                ctx,
+                ComponentName(ctx, SpaceTravelTileService::class.java),
+            )
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun handleGaiaNotification(frame: GaiaFrame) {
+        when (frame.featureId) {
+            GaiaConstants.Feature.AUDIO_CURATION -> {
+                if (frame.payload.isNotEmpty() && (frame.commandId == 0x01 || frame.commandId == 0x03)) {
+                    val raw = frame.payload[0].toInt() and 0xFF
+                    if (raw in 0..2) {
+                        _state.update { it.copy(ancMode = AncMode.fromGetByte(raw)) }
+                    }
+                }
+                // Confirm exact mode via single lightweight readback (zero idle polling)
+                scope.launch {
+                    delay(60L)
+                    fetchAncMode()
+                }
+            }
+            GaiaConstants.Feature.BATTERY -> {
+                if (frame.payload.size >= 2) {
+                    var left = _state.value.battery.leftPercent
+                    var right = _state.value.battery.rightPercent
+                    var i = 0
+                    while (i + 1 < frame.payload.size) {
+                        val id = frame.payload[i].toInt() and 0xFF
+                        val pct = (frame.payload[i + 1].toInt() and 0xFF).coerceIn(0, 100)
+                        when (id) {
+                            1 -> left = pct
+                            2 -> right = pct
+                        }
+                        i += 2
+                    }
+                    _state.update { it.copy(battery = BatteryState(left, right, null)) }
+                }
+            }
+            GaiaConstants.Feature.MUSIC_PROCESSING -> {
+                if (frame.commandId == 0x01 && frame.payload.isNotEmpty()) {
+                    val presetId = frame.payload[0].toInt() and 0xFF
+                    _state.update { it.copy(activePresetId = presetId) }
+                }
             }
         }
     }
@@ -155,7 +263,7 @@ class SpaceTravelRepository(
                         0x00 to 2, 0x01 to 1, 0x05 to 1, 0x08 to 1, 0x0D to 1,
                         0x0E to 1, 0x0F to 1, 0x10 to 1, 0x14 to 1, 0x15 to 1,
                     ),
-                    battery = BatteryState(leftPercent = 85, rightPercent = 90, casePercent = 72),
+                    battery = BatteryState(leftPercent = 85, rightPercent = 90),
                     ancMode = AncMode.ANC,
                     activePresetId = GaiaConstants.CUSTOM_EQ_PRESET_ID,
                     peq = PeqConfiguration(
@@ -485,8 +593,26 @@ class SpaceTravelRepository(
         fetchEqPresetsAndActive()
         fetchPeqBands()
         fetchDacGain()
+        registerGaiaNotifications()
 
         _state.update { it.copy(isBusy = false, statusMessage = "Synced with earbuds") }
+    }
+
+    private suspend fun registerGaiaNotifications() {
+        val features = intArrayOf(
+            GaiaConstants.Feature.AUDIO_CURATION,
+            GaiaConstants.Feature.BATTERY,
+            GaiaConstants.Feature.MUSIC_PROCESSING,
+        )
+        for (feat in features) {
+            gaiaTransport.sendCommand(
+                featureId = GaiaConstants.Feature.BASIC,
+                commandId = GaiaConstants.BasicCmd.REGISTER_NOTIFICATION,
+                payload = byteArrayOf(feat.toByte()),
+                expectResponse = true,
+                timeoutMs = 600L,
+            )
+        }
     }
 
     private suspend fun fetchBattery() {

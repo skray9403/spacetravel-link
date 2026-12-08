@@ -9,28 +9,29 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
+import com.skray9403.spacetravellink.audio.EarbudFinderPlayer
+import com.skray9403.spacetravellink.audio.FinderChannel
 import com.skray9403.spacetravellink.protocol.AncCycleConfig
 import com.skray9403.spacetravellink.protocol.AncMode
 import com.skray9403.spacetravellink.protocol.DeviceProfile
 import com.skray9403.spacetravellink.protocol.DeviceUiState
 import com.skray9403.spacetravellink.protocol.EqFilterType
 import com.skray9403.spacetravellink.protocol.GainLevel
-import com.skray9403.spacetravellink.protocol.JblBleTransport
 import com.skray9403.spacetravellink.protocol.JblSmartAudioMode
 import com.skray9403.spacetravellink.protocol.PairedBluetoothDevice
 import com.skray9403.spacetravellink.protocol.PeqCodec
 import com.skray9403.spacetravellink.protocol.PeqConfiguration
 import com.skray9403.spacetravellink.protocol.SpaceTravelRepository
-import com.skray9403.spacetravellink.protocol.SppGaiaTransport
 import kotlinx.coroutines.flow.StateFlow
 
 class SpaceTravelViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
-    private val gaiaTransport = SppGaiaTransport(appContext)
-    private val jblTransport = JblBleTransport(appContext)
-    private val repository = SpaceTravelRepository(gaiaTransport, jblTransport)
+    private val repository = SpaceTravelRepository.getInstance(appContext)
+    private val finderPlayer = EarbudFinderPlayer()
 
     val uiState: StateFlow<DeviceUiState> = repository.state
+    val isRinging: StateFlow<Boolean> = finderPlayer.isRinging
+    val finderChannel: StateFlow<FinderChannel> = finderPlayer.activeChannel
 
     private val aclReceiver = object : BroadcastReceiver() {
         @SuppressLint("MissingPermission")
@@ -130,9 +131,12 @@ class SpaceTravelViewModel(application: Application) : AndroidViewModel(applicat
     fun sendRawGaia(featureId: Int, commandId: Int, payload: ByteArray) =
         repository.sendRawCommand(featureId, commandId, payload)
 
+    fun startRinging(channel: FinderChannel) = finderPlayer.start(channel)
+    fun stopRinging() = finderPlayer.stop()
+
     override fun onCleared() {
+        finderPlayer.stop()
         try { appContext.unregisterReceiver(aclReceiver) } catch (_: Exception) {}
-        repository.disconnect()
         super.onCleared()
     }
 }

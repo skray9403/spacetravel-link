@@ -30,6 +30,8 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.NoiseAware
 import androidx.compose.material.icons.rounded.NoiseControlOff
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,12 +42,17 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.skray9403.spacetravellink.audio.FinderChannel
 import com.skray9403.spacetravellink.protocol.AncCycleConfig
 import com.skray9403.spacetravellink.protocol.AncCycleOrder
 import com.skray9403.spacetravellink.protocol.AncMode
@@ -53,6 +60,8 @@ import com.skray9403.spacetravellink.protocol.DeviceProfile
 import com.skray9403.spacetravellink.protocol.DeviceUiState
 import com.skray9403.spacetravellink.protocol.GainLevel
 import com.skray9403.spacetravellink.protocol.JblSmartAudioMode
+import com.skray9403.spacetravellink.ui.components.ExpressiveActionButton
+import com.skray9403.spacetravellink.ui.components.ExpressiveButtonStyle
 import com.skray9403.spacetravellink.ui.components.ExpressiveMorphToggle
 import com.skray9403.spacetravellink.ui.components.ExpressivePillItem
 import com.skray9403.spacetravellink.ui.components.ExpressivePillSection
@@ -62,6 +71,10 @@ import com.skray9403.spacetravellink.ui.components.ExpressiveTagChip
 @Composable
 fun ControlsScreen(
     state: DeviceUiState,
+    isRinging: Boolean,
+    finderChannel: FinderChannel,
+    onStartRinging: (FinderChannel) -> Unit,
+    onStopRinging: () -> Unit,
     onSelectGain: (GainLevel) -> Unit,
     onUpdateAncCycleConfig: (AncCycleConfig) -> Unit,
     onToggleGameMode: (Boolean) -> Unit,
@@ -649,6 +662,98 @@ fun ControlsScreen(
                             """.trimIndent(),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Zero-idle-overhead Find My Earbuds / Headphones stereo locator chirp
+        item {
+            var selectedChannel by remember(finderChannel) { mutableStateOf(finderChannel) }
+            ExpressivePillSection {
+                ExpressivePillItem(position = 0, totalCount = 1) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsActive,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (isJbl) "Find My Headphones" else "Find My Earbuds",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        }
+                        ExpressiveTagChip("Audio")
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (isJbl) {
+                            "Plays a gentle escalating chirp through your connected headphones"
+                        } else {
+                            "Ring Left, Right, or Both earbuds with an escalating locator chirp"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!isJbl) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            FinderChannel.entries.forEachIndexed { idx, ch ->
+                                ExpressiveMorphToggle(
+                                    selected = selectedChannel == ch,
+                                    onClick = {
+                                        selectedChannel = ch
+                                        if (isRinging) onStartRinging(ch)
+                                    },
+                                    label = ch.label,
+                                    connectedIndex = idx,
+                                    connectedCount = FinderChannel.entries.size,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    ExpressiveActionButton(
+                        onClick = {
+                            if (isRinging) {
+                                onStopRinging()
+                            } else {
+                                onStartRinging(if (isJbl) FinderChannel.BOTH else selectedChannel)
+                            }
+                        },
+                        style = if (isRinging) ExpressiveButtonStyle.TONAL else ExpressiveButtonStyle.PRIMARY,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = if (isRinging) Icons.Rounded.Stop else Icons.Rounded.NotificationsActive,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (isRinging) {
+                                "Stop Ringing"
+                            } else if (isJbl) {
+                                "Ring Headphones"
+                            } else {
+                                when (selectedChannel) {
+                                    FinderChannel.LEFT -> "Ring Left Earbud"
+                                    FinderChannel.RIGHT -> "Ring Right Earbud"
+                                    FinderChannel.BOTH -> "Ring Both Earbuds"
+                                }
+                            },
+                            style = MaterialTheme.typography.labelLarge,
                         )
                     }
                 }

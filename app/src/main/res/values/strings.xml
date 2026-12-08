@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">SpaceTravel Link</string>
+    <string name="widget_description">Live battery &amp; noise control status for Space Travel 2 and JBL Tune 520BT</string>
+    <string name="qs_tile_label">Noise Control</string>
 </resources>
