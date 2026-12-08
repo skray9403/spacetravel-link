@@ -102,10 +102,14 @@ data class AncCycleConfig(
     val orderCode: Int = 0,
 )
 
-enum class GainLevel(val label: String) {
-    LOW("Low"),
-    MEDIUM("Medium"),
-    HIGH("High"),
+enum class GainLevel(val wireCode: Int, val label: String) {
+    LOW(2, "Low"),
+    MEDIUM(1, "Medium"),
+    HIGH(0, "High");
+
+    companion object {
+        fun fromWireCode(code: Int): GainLevel = entries.firstOrNull { it.wireCode == code } ?: MEDIUM
+    }
 }
 
 @Immutable

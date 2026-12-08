@@ -45,7 +45,7 @@ fun GaiaDebugScreen(
     modifier: Modifier = Modifier,
 ) {
     var featureHex by remember { mutableStateOf("0F") }
-    var cmdHex by remember { mutableStateOf("00") }
+    var cmdHex by remember { mutableStateOf("01") }
     var payloadHex by remember { mutableStateOf("") }
 
     LazyColumn(
@@ -107,8 +107,8 @@ fun GaiaDebugScreen(
                         AssistChip(onClick = { onSendRaw(0x0D, 0x01, ByteArray(0)) }, label = { Text("Battery") })
                         AssistChip(onClick = { onSendRaw(0x08, 0x03, ByteArray(0)) }, label = { Text("ANC Get") })
                         AssistChip(onClick = { onSendRaw(0x05, 0x05, byteArrayOf(0, 4)) }, label = { Text("PEQ Get") })
-                        AssistChip(onClick = { onSendRaw(0x0F, 0x00, ByteArray(0)) }, label = { Text("Probe 0x0F") })
-                        AssistChip(onClick = { onSendRaw(0x14, 0x00, ByteArray(0)) }, label = { Text("Probe 0x14") })
+                        AssistChip(onClick = { onSendRaw(0x0F, 0x01, ByteArray(0)) }, label = { Text("Probe 0x0F") })
+                        AssistChip(onClick = { onSendRaw(0x14, 0x01, ByteArray(0)) }, label = { Text("Probe 0x14") })
                     }
                 }
             }

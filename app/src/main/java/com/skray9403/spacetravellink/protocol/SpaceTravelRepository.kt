@@ -403,6 +403,8 @@ class SpaceTravelRepository(
         fetchAncCycleConfig()
         fetchEqPresetsAndActive()
         fetchPeqBands()
+        fetchDacGain()
+        fetchMultipoint()
 
         _state.update { it.copy(isBusy = false, statusMessage = "Synced with earbuds") }
     }
@@ -590,8 +592,46 @@ class SpaceTravelRepository(
         }
     }
 
+    private suspend fun fetchDacGain() {
+        val resp = gaiaTransport.sendCommand(
+            featureId = GaiaConstants.Feature.DAC_GAIN,
+            commandId = GaiaConstants.DacGainCmd.GET_DAC_GAIN,
+        ) ?: return
+        if (resp.payload.isNotEmpty()) {
+            val level = GainLevel.fromWireCode(resp.payload[0].toInt() and 0xFF)
+            _state.update { it.copy(gainLevel = level) }
+        }
+    }
+
+    private suspend fun fetchMultipoint() {
+        val resp = gaiaTransport.sendCommand(
+            featureId = GaiaConstants.Feature.ONEBRINGTWO,
+            commandId = GaiaConstants.MultipointCmd.GET_MULTIPOINT,
+        ) ?: return
+        if (resp.payload.isNotEmpty()) {
+            val enabled = (resp.payload[0].toInt() and 0xFF) != 0
+            _state.update { it.copy(dualDeviceEnabled = enabled) }
+        }
+    }
+
     fun setGainLevelLocal(level: GainLevel) {
-        _state.update { it.copy(gainLevel = level, statusMessage = "Gain set locally (probe Feature 0x0F in Protocol Lab)") }
+        if (_state.value.connectionStatus == ConnectionStatus.DEMO) {
+            _state.update { it.copy(gainLevel = level, statusMessage = "Demo DAC Gain → ${level.label}") }
+            return
+        }
+        _state.update { it.copy(gainLevel = level) }
+        if (_state.value.connectionStatus != ConnectionStatus.CONNECTED) return
+        scope.launch {
+            gaiaTransport.sendCommand(
+                featureId = GaiaConstants.Feature.DAC_GAIN,
+                commandId = GaiaConstants.DacGainCmd.SET_DAC_GAIN,
+                payload = byteArrayOf(level.wireCode.toByte()),
+                expectResponse = true,
+            )
+            delay(150L)
+            fetchDacGain()
+            _state.update { it.copy(statusMessage = "DAC Gain → ${it.gainLevel.label}") }
+        }
     }
 
     fun setGameModeLocal(enabled: Boolean) {
@@ -599,7 +639,30 @@ class SpaceTravelRepository(
     }
 
     fun setDualDeviceLocal(enabled: Boolean) {
+        if (_state.value.connectionStatus == ConnectionStatus.DEMO) {
+            _state.update {
+                it.copy(
+                    dualDeviceEnabled = enabled,
+                    statusMessage = "Demo Multipoint → ${if (enabled) "On" else "Off"}",
+                )
+            }
+            return
+        }
         _state.update { it.copy(dualDeviceEnabled = enabled) }
+        if (_state.value.connectionStatus != ConnectionStatus.CONNECTED) return
+        scope.launch {
+            gaiaTransport.sendCommand(
+                featureId = GaiaConstants.Feature.ONEBRINGTWO,
+                commandId = GaiaConstants.MultipointCmd.SET_MULTIPOINT,
+                payload = byteArrayOf(if (enabled) 0x01 else 0x00),
+                expectResponse = true,
+            )
+            delay(150L)
+            fetchMultipoint()
+            _state.update {
+                it.copy(statusMessage = "Dual-Device Multipoint → ${if (it.dualDeviceEnabled) "On" else "Off"}")
+            }
+        }
     }
 
     fun sendRawCommand(featureOrCmd: Int, commandId: Int, payload: ByteArray) {

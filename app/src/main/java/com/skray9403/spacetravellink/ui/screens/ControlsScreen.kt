@@ -162,7 +162,7 @@ fun ControlsScreen(
                     ExpressivePillItem(position = 0, totalCount = 1) {
                         Text("Amplifier Gain", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "GAIA Feature 0x0F · Use High Gain with heavy subtractive PEQ",
+                            "GAIA 0x0F (GET 0x01 / SET 0x02) · Reversed index: 0=High, 1=Med, 2=Low",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -195,7 +195,7 @@ fun ControlsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Low-Latency Game Mode", style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "55ms low-latency link (quad-tap or GAIA 0x0F)",
+                                    "Hardware-only via quad-tap on earbuds (no GAIA wire opcode on Space Travel 2)",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -216,7 +216,7 @@ fun ControlsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Dual-Device Multipoint", style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "Stay paired to phone + laptop simultaneously",
+                                    "GAIA 0x14 ONEBRINGTWO (GET 0x01 / SET 0x02) · Phone + laptop simultaneously",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

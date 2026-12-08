@@ -80,4 +80,14 @@ object GaiaConstants {
     }
 
     const val CUSTOM_EQ_PRESET_ID: Int = 0x3F
+
+    object DacGainCmd {
+        const val GET_DAC_GAIN = 0x01
+        const val SET_DAC_GAIN = 0x02
+    }
+
+    object MultipointCmd {
+        const val GET_MULTIPOINT = 0x01
+        const val SET_MULTIPOINT = 0x02
+    }
 }
