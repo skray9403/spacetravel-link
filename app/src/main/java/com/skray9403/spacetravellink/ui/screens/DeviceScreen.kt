@@ -44,6 +44,9 @@ import androidx.compose.material.icons.rounded.NoiseAware
 import androidx.compose.material.icons.rounded.NoiseControlOff
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -112,33 +115,31 @@ fun DeviceScreen(
         label = "st2_float_y",
     )
 
+    val pullState = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = state.isBusy,
+        onRefresh = onRefresh,
+        state = pullState,
+        indicator = {
+            PullToRefreshDefaults.LoadingIndicator(
+                state = pullState,
+                isRefreshing = state.isBusy,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 64.dp),
+            )
+        },
+        modifier = modifier.fillMaxSize(),
+    ) {
     LazyColumn(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding(),
         contentPadding = PaddingValues(top = 74.dp, bottom = 108.dp, start = 16.dp, end = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Connected Expressive Device Profile Switcher
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                DeviceProfile.entries.forEachIndexed { idx, profile ->
-                    ExpressiveMorphToggle(
-                        selected = state.activeProfile == profile,
-                        onClick = { onSelectProfile(profile) },
-                        label = profile.shortLabel,
-                        icon = if (profile == DeviceProfile.JBL_TUNE_520BT) Icons.Rounded.Headphones else Icons.Rounded.Earbuds,
-                        connectedIndex = idx,
-                        connectedCount = DeviceProfile.entries.size,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
 
         // Expressive Hero Showcase with smooth AnimatedContent cross-morph on profile switch
         item {
@@ -449,6 +450,8 @@ fun DeviceScreen(
                 }
             }
         }
+    }
+
     }
 
     if (showPicker) {

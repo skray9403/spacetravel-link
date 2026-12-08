@@ -64,7 +64,7 @@ fun SpaceTravelApp(
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
-    ) { }
+    ) { vm.autoDetectAndConnect() }
 
     LaunchedEffect(pendingEqHook) {
         val hook = pendingEqHook ?: return@LaunchedEffect
@@ -89,7 +89,11 @@ fun SpaceTravelApp(
             }
             if (needed.isNotEmpty()) {
                 permissionLauncher.launch(needed.toTypedArray())
+            } else {
+                vm.autoDetectAndConnect()
             }
+        } else {
+            vm.autoDetectAndConnect()
         }
     }
 
@@ -178,6 +182,7 @@ fun SpaceTravelApp(
                             onToggleJblVoicePrompts = vm::setJblVoicePrompts,
                             onSetJblAutoPowerOff = vm::setJblAutoPowerOff,
                             onSetJblLrBalance = vm::setJblLrBalance,
+                            onRefresh = vm::refreshAll,
                         )
                     }
                 }
@@ -217,23 +222,26 @@ fun SpaceTravelApp(
             }
         }
 
-        // Floating Pill Top Chrome (zero solid TopAppBar)
+        // Solid Material 3 Expressive Top Chrome (Device Dropdown + Protocol Lab)
         FloatingPillTopChrome(
             status = state.connectionStatus,
+            activeProfile = state.activeProfile,
             deviceName = state.deviceName,
+            deviceAddress = state.deviceAddress,
+            connectedDevices = state.connectedDevices,
             isLabOpen = isLabOpen,
-            isBusy = state.isBusy,
-            onRefresh = vm::refreshAll,
+            onSelectDevice = vm::connect,
+            onSelectProfile = vm::selectProfile,
+            onOpenLab = { isLabOpen = true },
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
-        // Single-Mount Persistent Zero-Sum 324dp Morphing Bottom Dock
+        // Tight, Symmetrical ADNS-style Floating Bottom Dock
         MorphingBottomDock(
             selectedTab = selectedTab,
             isLabOpen = isLabOpen,
             predictiveBackProgress = predictiveBackProgress,
             onSelectTab = { selectedTab = it },
-            onOpenLab = { isLabOpen = true },
             onBackFromLab = { isLabOpen = false },
             modifier = Modifier.align(Alignment.BottomCenter),
         )

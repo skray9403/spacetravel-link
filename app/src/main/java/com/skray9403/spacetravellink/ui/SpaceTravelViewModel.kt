@@ -1,6 +1,13 @@
 package com.skray9403.spacetravellink.ui
 
+import android.annotation.SuppressLint
 import android.app.Application
+import android.bluetooth.BluetoothDevice
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import com.skray9403.spacetravellink.protocol.AncMode
 import com.skray9403.spacetravellink.protocol.DeviceProfile
@@ -17,18 +24,58 @@ import com.skray9403.spacetravellink.protocol.SppGaiaTransport
 import kotlinx.coroutines.flow.StateFlow
 
 class SpaceTravelViewModel(application: Application) : AndroidViewModel(application) {
-    private val gaiaTransport = SppGaiaTransport(application.applicationContext)
-    private val jblTransport = JblBleTransport(application.applicationContext)
+    private val appContext = application.applicationContext
+    private val gaiaTransport = SppGaiaTransport(appContext)
+    private val jblTransport = JblBleTransport(appContext)
     private val repository = SpaceTravelRepository(gaiaTransport, jblTransport)
 
     val uiState: StateFlow<DeviceUiState> = repository.state
 
+    private val aclReceiver = object : BroadcastReceiver() {
+        @SuppressLint("MissingPermission")
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            val device: BluetoothDevice? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+            }
+            val name = try { device?.name } catch (_: Exception) { null }
+            val address = device?.address
+            when (action) {
+                BluetoothDevice.ACTION_ACL_CONNECTED -> repository.onBluetoothAclChanged(name, address, connected = true)
+                BluetoothDevice.ACTION_ACL_DISCONNECTED -> repository.onBluetoothAclChanged(name, address, connected = false)
+            }
+        }
+    }
+
+    init {
+        val filter = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+            addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                appContext.registerReceiver(aclReceiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                appContext.registerReceiver(aclReceiver, filter)
+            }
+        } catch (_: Exception) {
+        }
+        autoDetectAndConnect()
+    }
+
+    fun autoDetectAndConnect() = repository.refreshConnectedDevices(autoConnectIfIdle = true)
     fun pairedDevices(): List<PairedBluetoothDevice> = repository.listPairedDevices()
     fun selectProfile(profile: DeviceProfile) = repository.selectDeviceProfile(profile)
     fun connect(device: PairedBluetoothDevice) = repository.connect(device)
     fun disconnect() = repository.disconnect()
     fun enableDemoMode() = repository.enableDemoMode()
-    fun refreshAll() = repository.refreshAll()
+    fun refreshAll() {
+        repository.refreshConnectedDevices(autoConnectIfIdle = true)
+        repository.refreshAll()
+    }
     fun setAncMode(mode: AncMode) = repository.setAncMode(mode)
     fun selectPreset(id: Int) = repository.selectPreset(id)
 
@@ -82,6 +129,7 @@ class SpaceTravelViewModel(application: Application) : AndroidViewModel(applicat
         repository.sendRawCommand(featureId, commandId, payload)
 
     override fun onCleared() {
+        try { appContext.unregisterReceiver(aclReceiver) } catch (_: Exception) {}
         repository.disconnect()
         super.onCleared()
     }

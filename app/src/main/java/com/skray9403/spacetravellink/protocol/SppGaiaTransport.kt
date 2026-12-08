@@ -45,6 +45,31 @@ class SppGaiaTransport(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
+    @SuppressLint("MissingPermission")
+    fun listConnectedSupportedDevices(): List<PairedBluetoothDevice> {
+        val bonded = try { adapter()?.bondedDevices ?: emptySet() } catch (_: Exception) { emptySet() }
+        val connected = mutableListOf<PairedBluetoothDevice>()
+        for (dev in bonded) {
+            val name = dev.name ?: continue
+            val supported = name.contains("space travel", ignoreCase = true) ||
+                name.contains("moondrop", ignoreCase = true) ||
+                name.contains("jbl", ignoreCase = true) ||
+                name.contains("520bt", ignoreCase = true) ||
+                name.contains("720bt", ignoreCase = true)
+            if (!supported) continue
+            val isAclConnected = try {
+                val method = dev.javaClass.getMethod("isConnected")
+                (method.invoke(dev) as? Boolean) == true
+            } catch (_: Exception) {
+                false
+            }
+            if (isAclConnected) {
+                connected.add(PairedBluetoothDevice(name = name, address = dev.address))
+            }
+        }
+        return connected.distinctBy { it.address }
+    }
+
     fun listPairedDevices(): List<PairedBluetoothDevice> {
         val bonded = adapter()?.bondedDevices ?: return emptyList()
         return bonded

@@ -19,59 +19,60 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val St2DarkColors = darkColorScheme(
-    primary = Color(0xFFFF7A3D),
-    onPrimary = Color(0xFF1A0800),
-    primaryContainer = Color(0xFF4A200B),
-    onPrimaryContainer = Color(0xFFFFDBC9),
-    secondary = Color(0xFF4CE09B),
-    onSecondary = Color(0xFF002615),
-    secondaryContainer = Color(0xFF0E3D28),
-    onSecondaryContainer = Color(0xFFA8F7CE),
-    tertiary = Color(0xFF7FB2FF),
-    onTertiary = Color(0xFF001C3B),
-    tertiaryContainer = Color(0xFF16325C),
-    onTertiaryContainer = Color(0xFFD6E6FF),
-    error = Color(0xFFFF6B6B),
-    onError = Color(0xFF2B0000),
-    background = Color(0xFF090B10),
-    onBackground = Color(0xFFF4F7FC),
-    surface = Color(0xFF090B10),
-    onSurface = Color(0xFFF4F7FC),
-    onSurfaceVariant = Color(0xFFB3BDCE),
-    surfaceContainerLowest = Color(0xFF06080C),
-    surfaceContainerLow = Color(0xFF141822),
-    surfaceContainer = Color(0xFF1B212E),
-    surfaceContainerHigh = Color(0xFF242C3D),
-    surfaceContainerHighest = Color(0xFF2E384D),
-    outline = Color(0xFF56637D),
-    outlineVariant = Color(0xFF333D52),
+private val ExpressiveDarkColors = darkColorScheme(
+    primary = Color(0xFFAEC6FF),
+    onPrimary = Color(0xFF0A2E66),
+    primaryContainer = Color(0xFF28477B),
+    onPrimaryContainer = Color(0xFFD8E2FF),
+    secondary = Color(0xFFBFC6DC),
+    onSecondary = Color(0xFF283041),
+    secondaryContainer = Color(0xFF3E4759),
+    onSecondaryContainer = Color(0xFFDBE2F9),
+    tertiary = Color(0xFFDABCE9),
+    onTertiary = Color(0xFF3D274B),
+    tertiaryContainer = Color(0xFF553D63),
+    onTertiaryContainer = Color(0xFFF6D9FF),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    background = Color(0xFF111318),
+    onBackground = Color(0xFFE2E2E9),
+    surface = Color(0xFF111318),
+    onSurface = Color(0xFFE2E2E9),
+    onSurfaceVariant = Color(0xFFC4C6D0),
+    surfaceContainerLowest = Color(0xFF0C0E13),
+    surfaceContainerLow = Color(0xFF191C22),
+    surfaceContainer = Color(0xFF1E2128),
+    surfaceContainerHigh = Color(0xFF282B33),
+    surfaceContainerHighest = Color(0xFF333740),
+    outline = Color(0xFF8E9099),
+    outlineVariant = Color(0xFF44474F),
 )
 
-private val St2LightColors = lightColorScheme(
-    primary = Color(0xFFD9480F),
+private val ExpressiveLightColors = lightColorScheme(
+    primary = Color(0xFF345CA8),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFFFDBCC),
-    onPrimaryContainer = Color(0xFF3B1100),
-    secondary = Color(0xFF006C46),
+    primaryContainer = Color(0xFFD8E2FF),
+    onPrimaryContainer = Color(0xFF001A43),
+    secondary = Color(0xFF565E71),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFF96F4C3),
-    onSecondaryContainer = Color(0xFF002113),
-    tertiary = Color(0xFF1D5BBF),
+    secondaryContainer = Color(0xFFDBE2F9),
+    onSecondaryContainer = Color(0xFF131B2C),
+    tertiary = Color(0xFF70557E),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFD6E6FF),
-    onTertiaryContainer = Color(0xFF001C3B),
-    background = Color(0xFFF6F8FC),
-    onBackground = Color(0xFF11151E),
-    surface = Color(0xFFF6F8FC),
-    onSurface = Color(0xFF11151E),
-    onSurfaceVariant = Color(0xFF475266),
-    surfaceContainerLow = Color(0xFFFFFFFF),
-    surfaceContainer = Color(0xFFEDF1F7),
-    surfaceContainerHigh = Color(0xFFE1E7F0),
-    surfaceContainerHighest = Color(0xFFD5DDE9),
-    outline = Color(0xFF7B879D),
-    outlineVariant = Color(0xFFC5CFE0),
+    tertiaryContainer = Color(0xFFF6D9FF),
+    onTertiaryContainer = Color(0xFF291336),
+    background = Color(0xFFF9F9FF),
+    onBackground = Color(0xFF191C22),
+    surface = Color(0xFFF9F9FF),
+    onSurface = Color(0xFF191C22),
+    onSurfaceVariant = Color(0xFF44474F),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF2F3FA),
+    surfaceContainer = Color(0xFFECEEF6),
+    surfaceContainerHigh = Color(0xFFE6E8F0),
+    surfaceContainerHighest = Color(0xFFE0E2EA),
+    outline = Color(0xFF74777F),
+    outlineVariant = Color(0xFFC4C6D0),
 )
 
 private val ExpressiveShapes = Shapes(
@@ -129,8 +130,8 @@ fun SpaceTravelTheme(
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> St2DarkColors
-        else -> St2LightColors
+        darkTheme -> ExpressiveDarkColors
+        else -> ExpressiveLightColors
     }
 
     MaterialExpressiveTheme(

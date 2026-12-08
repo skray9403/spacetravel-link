@@ -139,6 +139,7 @@ data class DeviceUiState(
     val connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
     val deviceName: String = DeviceProfile.MOONDROP_SPACE_TRAVEL_2.displayName,
     val deviceAddress: String = "",
+    val connectedDevices: List<PairedBluetoothDevice> = emptyList(),
     val apiVersion: String = "—",
     val supportedFeatures: List<Pair<Int, Int>> = emptyList(),
     val battery: BatteryState = BatteryState(),

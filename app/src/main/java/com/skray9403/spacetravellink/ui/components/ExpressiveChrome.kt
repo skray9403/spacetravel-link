@@ -30,7 +30,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -41,11 +40,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -56,10 +55,14 @@ import androidx.compose.material.icons.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Earbuds
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -68,13 +71,13 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -85,10 +88,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.skray9403.spacetravellink.protocol.ConnectionStatus
+import com.skray9403.spacetravellink.protocol.DeviceProfile
+import com.skray9403.spacetravellink.protocol.PairedBluetoothDevice
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -100,100 +104,67 @@ enum class RootTab(val label: String, val icon: ImageVector) {
     CONTROLS("Controls", Icons.Rounded.Tune),
 }
 
-data class DockSpec(
-    val leftW: Float,
-    val leftGap: Float,
-    val centerW: Float,
-    val rightGap: Float,
-    val rightW: Float,
-    val showTabs: Float,
-    val showTitle: Float,
-)
-
-private val RootDockSpec = DockSpec(0f, 0f, 240f, 10f, 54f, 1f, 0f)
-private val LabDockSpec = DockSpec(52f, 8f, 264f, 0f, 0f, 0f, 1f)
-
-private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
-
-private fun lerpDock(a: DockSpec, b: DockSpec, t: Float) = DockSpec(
-    leftW = lerp(a.leftW, b.leftW, t),
-    leftGap = lerp(a.leftGap, b.leftGap, t),
-    centerW = lerp(a.centerW, b.centerW, t),
-    rightGap = lerp(a.rightGap, b.rightGap, t),
-    rightW = lerp(a.rightW, b.rightW, t),
-    showTabs = lerp(a.showTabs, b.showTabs, t),
-    showTitle = lerp(a.showTitle, b.showTitle, t),
-)
-
 /**
- * Floating Pill Top Chrome with live pulsing connection halo, expressive spinner,
- * and tactile spring-reactive refresh button.
+ * 100% Solid Material 3 Expressive Top Chrome:
+ * - Top-left pill: Active device badge + dropdown selector when switching between connected/paired headphones
+ * - Top-right pill: Protocol Lab launcher (replaces refresh button now handled by Pull-to-Refresh)
  */
 @Composable
 fun FloatingPillTopChrome(
     status: ConnectionStatus,
+    activeProfile: DeviceProfile,
     deviceName: String,
+    deviceAddress: String,
+    connectedDevices: List<PairedBluetoothDevice>,
     isLabOpen: Boolean,
-    isBusy: Boolean,
-    onRefresh: () -> Unit,
+    onSelectDevice: (PairedBluetoothDevice) -> Unit,
+    onSelectProfile: (DeviceProfile) -> Unit,
+    onOpenLab: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
     val bg = MaterialTheme.colorScheme.surface
     val isConnected = status == ConnectionStatus.CONNECTED || status == ConnectionStatus.DEMO
     val isConnecting = status == ConnectionStatus.CONNECTING
+    var dropdownExpanded by remember { mutableStateOf(false) }
 
+    val hasMultipleConnected = connectedDevices.size > 1
     val dotColor by animateColorAsState(
         targetValue = when (status) {
-            ConnectionStatus.CONNECTED -> MaterialTheme.colorScheme.secondary
+            ConnectionStatus.CONNECTED -> MaterialTheme.colorScheme.primary
             ConnectionStatus.DEMO -> MaterialTheme.colorScheme.tertiary
-            ConnectionStatus.CONNECTING -> MaterialTheme.colorScheme.primary
+            ConnectionStatus.CONNECTING -> MaterialTheme.colorScheme.secondary
             ConnectionStatus.DISCONNECTED -> MaterialTheme.colorScheme.outline
         },
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "status_dot_color",
     )
 
-    val infiniteTransition = rememberInfiniteTransition(label = "top_chrome_motion")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = if (isConnected || isConnecting) 1.9f else 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isConnecting) 750 else 1800),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "pulse_scale",
-    )
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = if (isConnected || isConnecting) 0.55f else 0f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isConnecting) 750 else 1800),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "pulse_alpha",
-    )
-    val spinAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "refresh_spin",
+    val chevronRot by animateFloatAsState(
+        targetValue = if (dropdownExpanded) 180f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "chevron_rot",
     )
 
-    val refreshInteraction = remember { MutableInteractionSource() }
-    val refreshPressed by refreshInteraction.collectIsPressedAsState()
-    val refreshScale by animateFloatAsState(
-        targetValue = if (refreshPressed) 0.88f else 1f,
+    val pillInteraction = remember { MutableInteractionSource() }
+    val pillPressed by pillInteraction.collectIsPressedAsState()
+    val pillScale by animateFloatAsState(
+        targetValue = if (pillPressed) 0.95f else 1f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "refresh_scale",
+        label = "top_pill_scale",
     )
-    val refreshRadius by animateDpAsState(
-        targetValue = if (refreshPressed) 14.dp else 22.dp,
+
+    val labInteraction = remember { MutableInteractionSource() }
+    val labPressed by labInteraction.collectIsPressedAsState()
+    val labScale by animateFloatAsState(
+        targetValue = if (labPressed) 0.90f else 1f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "refresh_radius",
+        label = "lab_btn_scale",
+    )
+    val labRadius by animateDpAsState(
+        targetValue = if (labPressed) 14.dp else 22.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "lab_btn_radius",
     )
 
     Box(
@@ -201,8 +172,8 @@ fun FloatingPillTopChrome(
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
-                    0f to bg.copy(alpha = 0.96f),
-                    0.72f to bg.copy(alpha = 0.72f),
+                    0f to bg,
+                    0.75f to bg.copy(alpha = 0.85f),
                     1f to Color.Transparent,
                 ),
             )
@@ -212,11 +183,11 @@ fun FloatingPillTopChrome(
         AnimatedVisibility(
             visible = !isLabOpen,
             enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + scaleIn(
-                initialScale = 0.92f,
+                initialScale = 0.94f,
                 animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
             ),
             exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + scaleOut(
-                targetScale = 0.92f,
+                targetScale = 0.94f,
                 animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
             ),
         ) {
@@ -225,106 +196,173 @@ fun FloatingPillTopChrome(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-                    tonalElevation = 4.dp,
-                    shadowElevation = 6.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .height(44.dp)
-                        .animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec()),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(14.dp)) {
-                            if (isConnected || isConnecting) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(9.dp)
-                                        .graphicsLayer {
-                                            scaleX = pulseScale
-                                            scaleY = pulseScale
-                                            alpha = pulseAlpha
-                                        }
-                                        .clip(CircleShape)
-                                        .background(dotColor),
-                                )
+                Box {
+                    Surface(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            dropdownExpanded = true
+                        },
+                        interactionSource = pillInteraction,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .height(44.dp)
+                            .graphicsLayer {
+                                scaleX = pillScale
+                                scaleY = pillScale
                             }
+                            .animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec()),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             Box(
                                 modifier = Modifier
                                     .size(9.dp)
                                     .clip(CircleShape)
                                     .background(dotColor),
                             )
-                        }
-                        AnimatedContent(
-                            targetState = deviceName,
-                            transitionSpec = {
-                                (fadeIn(tween(180)) + scaleIn(initialScale = 0.94f)) togetherWith fadeOut(tween(120))
-                            },
-                            label = "top_device_name",
-                        ) { name ->
-                            Text(
-                                text = name,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            AnimatedContent(
+                                targetState = deviceName,
+                                transitionSpec = {
+                                    fadeIn(tween(160)) togetherWith fadeOut(tween(100))
+                                },
+                                label = "top_device_name",
+                            ) { name ->
+                                Text(
+                                    text = name,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (hasMultipleConnected) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                ) {
+                                    Text(
+                                        text = "${connectedDevices.size}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Switch device",
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .graphicsLayer { rotationZ = chevronRot },
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Icon(
-                            imageVector = when {
-                                isConnecting -> Icons.Rounded.BluetoothSearching
-                                isConnected -> Icons.Rounded.BluetoothConnected
-                                else -> Icons.Rounded.BluetoothDisabled
-                            },
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = if (isConnected || isConnecting) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                    }
+
+                    DropdownMenu(
+                        expanded = dropdownExpanded,
+                        onDismissRequest = { dropdownExpanded = false },
+                        shape = RoundedCornerShape(20.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        if (connectedDevices.isNotEmpty()) {
+                            Text(
+                                text = if (connectedDevices.size > 1) "Connected Headphones" else "Connected",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
+                            connectedDevices.forEach { dev ->
+                                val isActive = dev.address == deviceAddress && status == ConnectionStatus.CONNECTED
+                                val isJblDev = dev.name.contains("jbl", ignoreCase = true) || dev.name.contains("520bt", ignoreCase = true)
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = dev.name,
+                                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = if (isJblDev) Icons.Rounded.Headphones else Icons.Rounded.Earbuds,
+                                            contentDescription = null,
+                                            tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                    trailingIcon = if (isActive) {
+                                        { Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                                    } else null,
+                                    onClick = {
+                                        dropdownExpanded = false
+                                        onSelectDevice(dev)
+                                    },
+                                )
+                            }
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 4.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                            )
+                        }
+                        Text(
+                            text = "Device Profiles",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                         )
+                        DeviceProfile.entries.forEach { profile ->
+                            val isSelected = profile == activeProfile
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = profile.displayName,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (profile == DeviceProfile.JBL_TUNE_520BT) Icons.Rounded.Headphones else Icons.Rounded.Earbuds,
+                                        contentDescription = null,
+                                    )
+                                },
+                                trailingIcon = if (isSelected) {
+                                    { Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                                } else null,
+                                onClick = {
+                                    dropdownExpanded = false
+                                    onSelectProfile(profile)
+                                },
+                            )
+                        }
                     }
                 }
 
+                // Protocol Lab button (in place of Refresh)
                 Surface(
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onRefresh()
+                        onOpenLab()
                     },
-                    interactionSource = refreshInteraction,
-                    shape = RoundedCornerShape(refreshRadius),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-                    tonalElevation = 4.dp,
-                    shadowElevation = 6.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    interactionSource = labInteraction,
+                    shape = RoundedCornerShape(labRadius),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
                     modifier = Modifier
                         .size(44.dp)
                         .graphicsLayer {
-                            scaleX = refreshScale
-                            scaleY = refreshScale
+                            scaleX = labScale
+                            scaleY = labScale
                         },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Rounded.Refresh,
-                            contentDescription = "Refresh device state",
-                            modifier = Modifier
-                                .size(20.dp)
-                                .graphicsLayer {
-                                    rotationZ = if (isBusy || isConnecting) spinAngle else 0f
-                                },
-                            tint = if (isBusy || isConnecting) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
+                            Icons.Rounded.BugReport,
+                            contentDescription = "Open Protocol Lab",
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     }
                 }
@@ -334,8 +372,10 @@ fun FloatingPillTopChrome(
 }
 
 /**
- * Persistent Zero-Sum 324dp 3-Capsule Morphing Bottom Dock coupled 1:1 with Predictive Back,
- * with tactile press-squash, active icon spring bounce, and haptic ticks.
+ * Tight, Symmetrical ADNS-style Material 3 Expressive Floating Dock:
+ * - Pure wrapContentWidth() with identical 6.dp padding on all 4 sides (vertical == horizontal)
+ * - Unselected items are compact icon-only circles; selected item expands with bouncy spring physics
+ * - Morphs cleanly into [Back | Protocol Lab] when Protocol Lab is open
  */
 @Composable
 fun MorphingBottomDock(
@@ -343,48 +383,18 @@ fun MorphingBottomDock(
     isLabOpen: Boolean,
     predictiveBackProgress: Float,
     onSelectTab: (RootTab) -> Unit,
-    onOpenLab: () -> Unit,
     onBackFromLab: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
     val bg = MaterialTheme.colorScheme.surface
-    val target = if (isLabOpen) LabDockSpec else RootDockSpec
-    val dockSpring = remember { spring<Float>(dampingRatio = 0.95f, stiffness = 920f) }
 
-    val spec = if (isLabOpen && predictiveBackProgress > 0.001f) {
-        lerpDock(LabDockSpec, RootDockSpec, predictiveBackProgress)
-    } else {
-        val leftW by animateFloatAsState(target.leftW, dockSpring, label = "leftW")
-        val leftGap by animateFloatAsState(target.leftGap, dockSpring, label = "leftGap")
-        val centerW by animateFloatAsState(target.centerW, dockSpring, label = "centerW")
-        val rightGap by animateFloatAsState(target.rightGap, dockSpring, label = "rightGap")
-        val rightW by animateFloatAsState(target.rightW, dockSpring, label = "rightW")
-        val showTabs by animateFloatAsState(target.showTabs, dockSpring, label = "showTabs")
-        val showTitle by animateFloatAsState(target.showTitle, dockSpring, label = "showTitle")
-        DockSpec(leftW, leftGap, centerW, rightGap, rightW, showTabs, showTitle)
-    }
-
-    val tabIndexAnim by animateFloatAsState(
-        targetValue = selectedTab.ordinal.toFloat(),
+    val backInteraction = remember { MutableInteractionSource() }
+    val backPressed by backInteraction.collectIsPressedAsState()
+    val backScale by animateFloatAsState(
+        targetValue = if (backPressed) 0.90f else 1f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "tab_slide",
-    )
-
-    val leftInteraction = remember { MutableInteractionSource() }
-    val leftPressed by leftInteraction.collectIsPressedAsState()
-    val leftPressScale by animateFloatAsState(
-        targetValue = if (leftPressed) 0.90f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "left_press",
-    )
-
-    val rightInteraction = remember { MutableInteractionSource() }
-    val rightPressed by rightInteraction.collectIsPressedAsState()
-    val rightPressScale by animateFloatAsState(
-        targetValue = if (rightPressed) 0.90f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "right_press",
+        label = "back_press",
     )
 
     Box(
@@ -393,49 +403,50 @@ fun MorphingBottomDock(
             .background(
                 Brush.verticalGradient(
                     0f to Color.Transparent,
-                    0.45f to bg.copy(alpha = 0.80f),
-                    1f to bg.copy(alpha = 0.98f),
+                    0.48f to bg.copy(alpha = 0.86f),
+                    1f to bg,
                 ),
             )
             .navigationBarsPadding()
-            .padding(bottom = 10.dp, top = 22.dp),
+            .padding(bottom = 12.dp, top = 20.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        BoxWithConstraints(contentAlignment = Alignment.Center) {
-            val scale = min(1f, (maxWidth.value - 22f) / 324f).coerceAtLeast(0.8f)
-            Row(
-                modifier = Modifier
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                    .width(324.dp)
-                    .height(54.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Left Capsule (Back button in Lab mode)
-                if (spec.leftW > 0.5f) {
-                    val leftAlpha = min(1f, spec.leftW / 22f)
+        val dockFade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+        val dockScale = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+
+        AnimatedContent(
+            targetState = isLabOpen,
+            transitionSpec = {
+                (fadeIn(dockFade) + scaleIn(initialScale = 0.92f, animationSpec = dockScale)) togetherWith
+                    (fadeOut(dockFade) + scaleOut(targetScale = 0.92f, animationSpec = dockScale))
+            },
+            label = "dock_mode",
+        ) { labOpen ->
+            if (labOpen) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.graphicsLayer {
+                        val p = predictiveBackProgress
+                        scaleX = 1f - p * 0.06f
+                        scaleY = 1f - p * 0.06f
+                    },
+                ) {
                     Surface(
                         onClick = {
-                            if (spec.leftW > 20f) {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onBackFromLab()
-                            }
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onBackFromLab()
                         },
-                        interactionSource = leftInteraction,
+                        interactionSource = backInteraction,
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        tonalElevation = 6.dp,
-                        shadowElevation = 8.dp,
-                        border = if (spec.leftW >= 4f) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)) else null,
+                        tonalElevation = 3.dp,
+                        shadowElevation = 6.dp,
                         modifier = Modifier
-                            .width(spec.leftW.dp)
-                            .height(54.dp)
-                            .alpha(leftAlpha)
+                            .size(54.dp)
                             .graphicsLayer {
-                                scaleX = leftPressScale
-                                scaleY = leftPressScale
+                                scaleX = backScale
+                                scaleY = backScale
                             },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -446,218 +457,178 @@ fun MorphingBottomDock(
                             )
                         }
                     }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 3.dp,
+                        shadowElevation = 6.dp,
+                        modifier = Modifier.height(54.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 22.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Rounded.BugReport,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Protocol Lab",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
                 }
-
-                if (spec.leftGap > 0.5f) Spacer(Modifier.width(spec.leftGap.dp))
-
-                // Center Capsule (3 equal-slot Root Tabs OR bottom-docked Protocol Lab heading)
+            } else {
+                // Symmetrical, wrap-content ADNS-inspired M3 Expressive floating dock (6.dp equal inset on all 4 sides)
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    tonalElevation = 6.dp,
+                    tonalElevation = 4.dp,
                     shadowElevation = 8.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier
-                        .width(spec.centerW.dp)
-                        .height(54.dp),
+                        .wrapContentWidth()
+                        .height(56.dp),
                 ) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        if (spec.showTabs > 0.02f) {
-                            Row(
+                    Row(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .padding(6.dp)
+                            .animateContentSize(
+                                animationSpec = spring(
+                                    dampingRatio = 0.80f,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RootTab.entries.forEach { tab ->
+                            val selected = tab == selectedTab
+                            val tabInteraction = remember { MutableInteractionSource() }
+                            val tabPressed by tabInteraction.collectIsPressedAsState()
+
+                            val activeBg by animateColorAsState(
+                                targetValue = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    Color.Transparent
+                                },
+                                animationSpec = spring(
+                                    dampingRatio = 0.82f,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                                label = "adns_tab_bg",
+                            )
+                            val activeFg by animateColorAsState(
+                                targetValue = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                animationSpec = spring(
+                                    dampingRatio = 0.82f,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                                label = "adns_tab_fg",
+                            )
+                            val itemPadH by animateDpAsState(
+                                targetValue = if (selected) 16.dp else 13.dp,
+                                animationSpec = spring(
+                                    dampingRatio = 0.82f,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                                label = "adns_tab_pad",
+                            )
+                            val iconScale by animateFloatAsState(
+                                targetValue = if (selected) 1.10f else 1.0f,
+                                animationSpec = spring(
+                                    dampingRatio = 0.68f,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                                label = "adns_icon_bounce",
+                            )
+                            val pressScale by animateFloatAsState(
+                                targetValue = if (tabPressed) 0.92f else 1f,
+                                animationSpec = spring(
+                                    dampingRatio = 0.78f,
+                                    stiffness = Spring.StiffnessHigh,
+                                ),
+                                label = "adns_press",
+                            )
+
+                            Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
-                                    .padding(horizontal = 6.dp, vertical = 5.dp)
-                                    .alpha(spec.showTabs)
-                                    .animateContentSize(
-                                        animationSpec = spring(
-                                            dampingRatio = 0.80f,
-                                            stiffness = Spring.StiffnessMediumLow,
-                                        ),
-                                    ),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .graphicsLayer {
+                                        scaleX = pressScale
+                                        scaleY = pressScale
+                                    }
+                                    .clip(CircleShape)
+                                    .background(activeBg)
+                                    .clickable(
+                                        interactionSource = tabInteraction,
+                                        indication = null,
+                                        onClick = {
+                                            if (!selected) {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onSelectTab(tab)
+                                            }
+                                        },
+                                    )
+                                    .padding(horizontal = itemPadH),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                RootTab.entries.forEach { tab ->
-                                    val selected = tab == selectedTab
-                                    val tabInteraction = remember { MutableInteractionSource() }
-                                    val tabPressed by tabInteraction.collectIsPressedAsState()
-                                    val activeBg by animateColorAsState(
-                                        targetValue = if (selected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            Color.Transparent
-                                        },
-                                        animationSpec = spring(
-                                            dampingRatio = 0.82f,
-                                            stiffness = Spring.StiffnessMediumLow,
-                                        ),
-                                        label = "adns_tab_bg",
-                                    )
-                                    val activeFg by animateColorAsState(
-                                        targetValue = if (selected) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        animationSpec = spring(
-                                            dampingRatio = 0.82f,
-                                            stiffness = Spring.StiffnessMediumLow,
-                                        ),
-                                        label = "adns_tab_fg",
-                                    )
-                                    val itemPadH by animateDpAsState(
-                                        targetValue = if (selected) 16.dp else 14.dp,
-                                        animationSpec = spring(
-                                            dampingRatio = 0.82f,
-                                            stiffness = Spring.StiffnessMediumLow,
-                                        ),
-                                        label = "adns_tab_pad",
-                                    )
-                                    val iconScale by animateFloatAsState(
-                                        targetValue = if (selected) 1.12f else 1.0f,
-                                        animationSpec = spring(
-                                            dampingRatio = 0.68f,
-                                            stiffness = Spring.StiffnessMediumLow,
-                                        ),
-                                        label = "adns_icon_bounce",
-                                    )
-                                    val pressScale by animateFloatAsState(
-                                        targetValue = if (tabPressed) 0.92f else 1f,
-                                        animationSpec = spring(
-                                            dampingRatio = 0.78f,
-                                            stiffness = Spring.StiffnessHigh,
-                                        ),
-                                        label = "adns_press",
-                                    )
-
-                                    Box(
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = tab.label,
                                         modifier = Modifier
-                                            .fillMaxHeight()
+                                            .size(20.dp)
                                             .graphicsLayer {
-                                                scaleX = pressScale
-                                                scaleY = pressScale
-                                            }
-                                            .clip(CircleShape)
-                                            .background(activeBg)
-                                            .clickable(
-                                                interactionSource = tabInteraction,
-                                                indication = null,
-                                                onClick = {
-                                                    if (!selected) {
-                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        onSelectTab(tab)
-                                                    }
-                                                },
-                                            )
-                                            .padding(horizontal = itemPadH),
-                                        contentAlignment = Alignment.Center,
+                                                scaleX = iconScale
+                                                scaleY = iconScale
+                                            },
+                                        tint = activeFg,
+                                    )
+                                    AnimatedVisibility(
+                                        visible = selected,
+                                        enter = expandHorizontally(
+                                            animationSpec = spring(
+                                                dampingRatio = 0.78f,
+                                                stiffness = Spring.StiffnessMediumLow,
+                                            ),
+                                        ) + fadeIn(tween(140)),
+                                        exit = shrinkHorizontally(
+                                            animationSpec = spring(
+                                                dampingRatio = 0.85f,
+                                                stiffness = Spring.StiffnessMedium,
+                                            ),
+                                        ) + fadeOut(tween(90)),
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.Center,
-                                        ) {
-                                            Icon(
-                                                imageVector = tab.icon,
-                                                contentDescription = tab.label,
-                                                modifier = Modifier
-                                                    .size(20.dp)
-                                                    .graphicsLayer {
-                                                        scaleX = iconScale
-                                                        scaleY = iconScale
-                                                    },
-                                                tint = activeFg,
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                text = tab.label,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = activeFg,
+                                                maxLines = 1,
                                             )
-                                            AnimatedVisibility(
-                                                visible = selected,
-                                                enter = expandHorizontally(
-                                                    animationSpec = spring(
-                                                        dampingRatio = 0.78f,
-                                                        stiffness = Spring.StiffnessMediumLow,
-                                                    ),
-                                                ) + fadeIn(tween(150)),
-                                                exit = shrinkHorizontally(
-                                                    animationSpec = spring(
-                                                        dampingRatio = 0.85f,
-                                                        stiffness = Spring.StiffnessMedium,
-                                                    ),
-                                                ) + fadeOut(tween(100)),
-                                            ) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Spacer(Modifier.width(7.dp))
-                                                    Text(
-                                                        text = tab.label,
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = activeFg,
-                                                        maxLines = 1,
-                                                    )
-                                                }
-                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-
-                        if (spec.showTitle > 0.02f) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .alpha(spec.showTitle),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    Icons.Rounded.BugReport,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = "Protocol Lab",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (spec.rightGap > 0.5f) Spacer(Modifier.width(spec.rightGap.dp))
-
-                // Right Capsule (Protocol Lab trigger circle)
-                if (spec.rightW > 0.5f) {
-                    val rightAlpha = min(1f, spec.rightW / 22f)
-                    Surface(
-                        onClick = {
-                            if (spec.rightW > 20f) {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onOpenLab()
-                            }
-                        },
-                        interactionSource = rightInteraction,
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        tonalElevation = 6.dp,
-                        shadowElevation = 8.dp,
-                        border = if (spec.rightW >= 4f) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)) else null,
-                        modifier = Modifier
-                            .width(spec.rightW.dp)
-                            .height(54.dp)
-                            .alpha(rightAlpha)
-                            .graphicsLayer {
-                                scaleX = rightPressScale
-                                scaleY = rightPressScale
-                            },
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Rounded.BugReport,
-                                contentDescription = "Open GAIA Lab",
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
                         }
                     }
                 }
@@ -667,10 +638,7 @@ fun MorphingBottomDock(
 }
 
 /**
- * Material 3 Expressive tactile shape-morphing toggle button:
- * - Connected outer/inner corner radii (when index & count are provided)
- * - Selected morphs into a full pill (26.dp) with animated checkmark pop-in
- * - Pressed squashes with fastSpatialSpec() spring scale (0.94f) + corner morph (10.dp) + haptics
+ * 100% Solid Material 3 Expressive connected shape-morphing toggle button.
  */
 @Composable
 fun ExpressiveMorphToggle(
@@ -804,10 +772,6 @@ fun ExpressiveMorphToggle(
 
 enum class ExpressiveButtonStyle { PRIMARY, TONAL, OUTLINED }
 
-/**
- * Material 3 Expressive shape-morphing action button:
- * Pill at rest (26.dp) -> expressive squircle (14.dp) + 0.95f spring squash on press + haptics.
- */
 @Composable
 fun ExpressiveActionButton(
     onClick: () -> Unit,
@@ -841,7 +805,7 @@ fun ExpressiveActionButton(
         ExpressiveButtonStyle.OUTLINED -> MaterialTheme.colorScheme.primary
     }
     val border = if (style == ExpressiveButtonStyle.OUTLINED) {
-        BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline)
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     } else null
 
     Surface(
@@ -871,9 +835,6 @@ fun ExpressiveActionButton(
     }
 }
 
-/**
- * Material 3 Expressive Switch with animated check/close icon inside the thumb + haptic feedback.
- */
 @Composable
 fun ExpressiveSwitch(
     checked: Boolean,
@@ -898,9 +859,6 @@ fun ExpressiveSwitch(
     )
 }
 
-/**
- * Subtle tonal protocol pill chip (replaces verbose raw hex subtitles).
- */
 @Composable
 fun ExpressiveTagChip(
     text: String,
@@ -920,10 +878,6 @@ fun ExpressiveTagChip(
     }
 }
 
-/**
- * Expressive animated battery card with spring count-up numerals, thick rounded bar,
- * and semantic low/mid/high color transition.
- */
 @Composable
 fun ExpressiveBatteryGauge(
     label: String,
@@ -945,7 +899,6 @@ fun ExpressiveBatteryGauge(
         targetValue = when {
             percent == null -> MaterialTheme.colorScheme.outlineVariant
             percent <= 20 -> MaterialTheme.colorScheme.error
-            percent <= 45 -> MaterialTheme.colorScheme.tertiary
             else -> MaterialTheme.colorScheme.primary
         },
         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
@@ -956,11 +909,9 @@ fun ExpressiveBatteryGauge(
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        tonalElevation = 2.dp,
         modifier = modifier,
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 15.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -969,14 +920,14 @@ fun ExpressiveBatteryGauge(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     if (subtitle != null) {
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -1007,10 +958,6 @@ fun ExpressiveBatteryGauge(
     }
 }
 
-/**
- * Material 3 Expressive 12-petal scalloped organic shape badge that gently rotates & breathes
- * when connected, giving JBL Tune 520BT a tactile signature focal centerpiece.
- */
 @Composable
 fun ExpressiveScallopedBadge(
     icon: ImageVector,
@@ -1096,9 +1043,6 @@ fun ExpressiveScallopedBadge(
     }
 }
 
-/**
- * Grouped Native Pixel Android 16/17 Pill-Row container (24.dp outer corners, 6.dp inner).
- */
 @Composable
 fun ExpressivePillSection(
     modifier: Modifier = Modifier,
@@ -1131,8 +1075,8 @@ fun ExpressivePillItem(
     val topR = if (position == 0) 24.dp else 6.dp
     val botR = if (position == totalCount - 1) 24.dp else 6.dp
     val shape = RoundedCornerShape(topStart = topR, topEnd = topR, bottomStart = botR, bottomEnd = botR)
-
     val sizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+
     if (onClick != null) {
         Surface(
             onClick = {
@@ -1149,8 +1093,6 @@ fun ExpressivePillItem(
                 .animateContentSize(animationSpec = sizeSpec),
             shape = shape,
             color = containerColor,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-            tonalElevation = 2.dp,
         ) {
             Column(
                 modifier = Modifier
@@ -1166,8 +1108,6 @@ fun ExpressivePillItem(
                 .animateContentSize(animationSpec = sizeSpec),
             shape = shape,
             color = containerColor,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-            tonalElevation = 2.dp,
         ) {
             Column(
                 modifier = Modifier

@@ -47,6 +47,44 @@ class SpaceTravelRepository(
 
     fun listPairedDevices(): List<PairedBluetoothDevice> = gaiaTransport.listPairedDevices()
 
+    fun listConnectedSupportedDevices(): List<PairedBluetoothDevice> = gaiaTransport.listConnectedSupportedDevices()
+
+    fun refreshConnectedDevices(autoConnectIfIdle: Boolean = false) {
+        val active = listConnectedSupportedDevices()
+        _state.update { it.copy(connectedDevices = active) }
+        if (autoConnectIfIdle && _state.value.connectionStatus == ConnectionStatus.DISCONNECTED && active.isNotEmpty()) {
+            connect(active.first())
+        }
+    }
+
+    fun onBluetoothAclChanged(deviceName: String?, deviceAddress: String?, connected: Boolean) {
+        val active = listConnectedSupportedDevices()
+        _state.update { it.copy(connectedDevices = active) }
+        if (connected && deviceAddress != null && deviceName != null) {
+            val isSupported = deviceName.contains("space travel", ignoreCase = true) ||
+                deviceName.contains("moondrop", ignoreCase = true) ||
+                deviceName.contains("jbl", ignoreCase = true) ||
+                deviceName.contains("520bt", ignoreCase = true) ||
+                deviceName.contains("720bt", ignoreCase = true)
+            if (isSupported && _state.value.connectionStatus == ConnectionStatus.DISCONNECTED) {
+                scope.launch {
+                    delay(900L)
+                    if (_state.value.connectionStatus == ConnectionStatus.DISCONNECTED) {
+                        connect(PairedBluetoothDevice(name = deviceName, address = deviceAddress))
+                    }
+                }
+            }
+        } else if (!connected && deviceAddress != null && deviceAddress == _state.value.deviceAddress) {
+            disconnect()
+            val remaining = listConnectedSupportedDevices()
+            if (remaining.isNotEmpty()) {
+                connect(remaining.first())
+            }
+        }
+    }
+
+
+
     fun selectDeviceProfile(profile: DeviceProfile) {
         if (_state.value.activeProfile == profile) return
         val wasDemo = _state.value.connectionStatus == ConnectionStatus.DEMO
