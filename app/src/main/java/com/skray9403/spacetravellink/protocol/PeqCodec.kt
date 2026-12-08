@@ -176,14 +176,14 @@ object PeqCodec {
     /** Parses up to 5 bands from standard AutoEQ / EqualizerAPO text. */
     fun parseAutoEqText(text: String): PeqConfiguration? {
         val filterRegex = Regex(
-            """Filter\s+\d+:\s+ON\s+(PK|LSC|LS|HSC|HS)\s+Fc\s+(\d+(?:\.\d+)?)\s*Hz\s+Gain\s+([+-]?\d+(?:\.\d+)?)\s*dB\s+Q\s+(\d+(?:\.\d+)?)""",
+            """Filter\s+\d+:\s+ON\s+(PK|LSC|LSQ|LS|HSC|HSQ|HS)\s+Fc\s+(\d+(?:\.\d+)?)\s*Hz\s+Gain\s+([+-]?\d+(?:\.\d+)?)\s*dB\s+Q\s+(\d+(?:\.\d+)?)""",
             RegexOption.IGNORE_CASE,
         )
         val preampRegex = Regex("""Preamp:\s*([+-]?\d+(?:\.\d+)?)\s*dB""", RegexOption.IGNORE_CASE)
         val parsed = filterRegex.findAll(text).take(5).mapIndexed { idx, m ->
             val type = when (m.groupValues[1].uppercase()) {
-                "LSC", "LS" -> EqFilterType.LOW_SHELF
-                "HSC", "HS" -> EqFilterType.HIGH_SHELF
+                "LSC", "LSQ", "LS" -> EqFilterType.LOW_SHELF
+                "HSC", "HSQ", "HS" -> EqFilterType.HIGH_SHELF
                 else -> EqFilterType.PEAKING
             }
             PeqBand(

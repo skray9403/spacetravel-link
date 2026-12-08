@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.skray9403.spacetravellink.IncomingEqHook
+import com.skray9403.spacetravellink.protocol.ConnectionStatus
 import com.skray9403.spacetravellink.ui.components.FloatingPillTopChrome
 import com.skray9403.spacetravellink.ui.components.MorphingBottomDock
 import com.skray9403.spacetravellink.ui.components.RootTab
@@ -49,7 +51,11 @@ import kotlin.math.min
 import kotlin.math.pow
 
 @Composable
-fun SpaceTravelApp(vm: SpaceTravelViewModel = viewModel()) {
+fun SpaceTravelApp(
+    pendingEqHook: IncomingEqHook? = null,
+    onEqHookConsumed: () -> Unit = {},
+    vm: SpaceTravelViewModel = viewModel(),
+) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableStateOf(RootTab.DEVICE) }
     var isLabOpen by remember { mutableStateOf(false) }
@@ -59,6 +65,19 @@ fun SpaceTravelApp(vm: SpaceTravelViewModel = viewModel()) {
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) { }
+
+    LaunchedEffect(pendingEqHook) {
+        val hook = pendingEqHook ?: return@LaunchedEffect
+        val imported = vm.importAutoEq(hook.apoText)
+        if (imported) {
+            isLabOpen = false
+            selectedTab = RootTab.PEQ
+            if (hook.autoApply && state.connectionStatus == ConnectionStatus.CONNECTED) {
+                vm.applyPeqToDevice()
+            }
+        }
+        onEqHookConsumed()
+    }
 
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

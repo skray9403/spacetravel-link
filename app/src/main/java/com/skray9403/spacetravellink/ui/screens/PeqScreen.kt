@@ -51,7 +51,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import android.widget.Toast
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -85,6 +87,7 @@ fun PeqScreen(
     var showImportDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
 
     val bands = state.peq.bands
     val selectedBand = bands.getOrNull(selectedBandIndex) ?: bands.first()
@@ -295,18 +298,40 @@ fun PeqScreen(
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
+                ExpressiveActionButton(
+                    onClick = {
+                        val clip = clipboard.getText()?.text.orEmpty()
+                        if (clip.contains("Filter", ignoreCase = true) && onImportAutoEq(clip)) {
+                            Toast.makeText(context, "Imported full EQ from SquigNative clipboard!", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val launch = context.packageManager.getLaunchIntentForPackage("dev.squignative.app")
+                            if (launch != null) {
+                                Toast.makeText(context, "Opening SquigNative — tap Copy or Send to SpaceTravel Link", Toast.LENGTH_SHORT).show()
+                                context.startActivity(launch)
+                            } else {
+                                showImportDialog = true
+                            }
+                        }
+                    },
+                    style = ExpressiveButtonStyle.TONAL,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("1-Click Import from SquigNative", style = MaterialTheme.typography.labelLarge)
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     ExpressiveActionButton(
                         onClick = { showImportDialog = true },
-                        style = ExpressiveButtonStyle.TONAL,
+                        style = ExpressiveButtonStyle.OUTLINED,
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Import AutoEQ", style = MaterialTheme.typography.labelLarge)
+                        Text("Paste APO", style = MaterialTheme.typography.labelLarge)
                     }
                     ExpressiveActionButton(
                         onClick = { clipboard.setText(AnnotatedString(onExportAutoEq())) },

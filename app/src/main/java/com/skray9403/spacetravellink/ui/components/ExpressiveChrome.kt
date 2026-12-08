@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -109,7 +110,7 @@ data class DockSpec(
     val showTitle: Float,
 )
 
-private val RootDockSpec = DockSpec(0f, 0f, 263f, 9f, 52f, 1f, 0f)
+private val RootDockSpec = DockSpec(0f, 0f, 240f, 10f, 54f, 1f, 0f)
 private val LabDockSpec = DockSpec(52f, 8f, 264f, 0f, 0f, 0f, 1f)
 
 private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
@@ -270,6 +271,7 @@ fun FloatingPillTopChrome(
                             Text(
                                 text = name,
                                 style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -459,82 +461,138 @@ fun MorphingBottomDock(
                         .width(spec.centerW.dp)
                         .height(54.dp),
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         if (spec.showTabs > 0.02f) {
-                            Box(
+                            Row(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(4.dp)
-                                    .alpha(spec.showTabs),
+                                    .fillMaxHeight()
+                                    .padding(horizontal = 6.dp, vertical = 5.dp)
+                                    .alpha(spec.showTabs)
+                                    .animateContentSize(
+                                        animationSpec = spring(
+                                            dampingRatio = 0.80f,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                    ),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                val slotW = (spec.centerW - 8f) / 3f
-                                Box(
-                                    modifier = Modifier
-                                        .offset(x = (slotW * tabIndexAnim).dp)
-                                        .width(slotW.dp)
-                                        .fillMaxHeight()
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                )
-                                Row(modifier = Modifier.fillMaxSize()) {
-                                    RootTab.entries.forEach { tab ->
-                                        val selected = tab == selectedTab
-                                        val tabInteraction = remember { MutableInteractionSource() }
-                                        val tabPressed by tabInteraction.collectIsPressedAsState()
-                                        val tabScale by animateFloatAsState(
-                                            targetValue = when {
-                                                tabPressed -> 0.92f
-                                                selected -> 1.03f
-                                                else -> 1f
-                                            },
-                                            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-                                            label = "tab_scale",
-                                        )
-                                        val tint by animateColorAsState(
-                                            targetValue = if (selected) {
-                                                MaterialTheme.colorScheme.onPrimaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                                            label = "tab_tint",
-                                        )
+                                RootTab.entries.forEach { tab ->
+                                    val selected = tab == selectedTab
+                                    val tabInteraction = remember { MutableInteractionSource() }
+                                    val tabPressed by tabInteraction.collectIsPressedAsState()
+                                    val activeBg by animateColorAsState(
+                                        targetValue = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                        animationSpec = spring(
+                                            dampingRatio = 0.82f,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                        label = "adns_tab_bg",
+                                    )
+                                    val activeFg by animateColorAsState(
+                                        targetValue = if (selected) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        animationSpec = spring(
+                                            dampingRatio = 0.82f,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                        label = "adns_tab_fg",
+                                    )
+                                    val itemPadH by animateDpAsState(
+                                        targetValue = if (selected) 16.dp else 14.dp,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.82f,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                        label = "adns_tab_pad",
+                                    )
+                                    val iconScale by animateFloatAsState(
+                                        targetValue = if (selected) 1.12f else 1.0f,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.68f,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                        label = "adns_icon_bounce",
+                                    )
+                                    val pressScale by animateFloatAsState(
+                                        targetValue = if (tabPressed) 0.92f else 1f,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.78f,
+                                            stiffness = Spring.StiffnessHigh,
+                                        ),
+                                        label = "adns_press",
+                                    )
+
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .graphicsLayer {
+                                                scaleX = pressScale
+                                                scaleY = pressScale
+                                            }
+                                            .clip(CircleShape)
+                                            .background(activeBg)
+                                            .clickable(
+                                                interactionSource = tabInteraction,
+                                                indication = null,
+                                                onClick = {
+                                                    if (!selected) {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        onSelectTab(tab)
+                                                    }
+                                                },
+                                            )
+                                            .padding(horizontal = itemPadH),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
                                         Row(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxHeight()
-                                                .clip(CircleShape)
-                                                .graphicsLayer {
-                                                    scaleX = tabScale
-                                                    scaleY = tabScale
-                                                }
-                                                .clickable(
-                                                    interactionSource = tabInteraction,
-                                                    indication = null,
-                                                    onClick = {
-                                                        if (!selected) {
-                                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                            onSelectTab(tab)
-                                                        }
-                                                    },
-                                                ),
-                                            horizontalArrangement = Arrangement.Center,
                                             verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center,
                                         ) {
                                             Icon(
                                                 imageVector = tab.icon,
                                                 contentDescription = tab.label,
-                                                modifier = Modifier.size(18.dp),
-                                                tint = tint,
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .graphicsLayer {
+                                                        scaleX = iconScale
+                                                        scaleY = iconScale
+                                                    },
+                                                tint = activeFg,
                                             )
-                                            Spacer(Modifier.width(5.dp))
-                                            Text(
-                                                text = tab.label,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                color = tint,
-                                                maxLines = 1,
-                                            )
+                                            AnimatedVisibility(
+                                                visible = selected,
+                                                enter = expandHorizontally(
+                                                    animationSpec = spring(
+                                                        dampingRatio = 0.78f,
+                                                        stiffness = Spring.StiffnessMediumLow,
+                                                    ),
+                                                ) + fadeIn(tween(150)),
+                                                exit = shrinkHorizontally(
+                                                    animationSpec = spring(
+                                                        dampingRatio = 0.85f,
+                                                        stiffness = Spring.StiffnessMedium,
+                                                    ),
+                                                ) + fadeOut(tween(100)),
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Spacer(Modifier.width(7.dp))
+                                                    Text(
+                                                        text = tab.label,
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = activeFg,
+                                                        maxLines = 1,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -663,7 +721,7 @@ fun ExpressiveMorphToggle(
     )
     val containerColor by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
+            MaterialTheme.colorScheme.primary
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         },
@@ -672,9 +730,9 @@ fun ExpressiveMorphToggle(
     )
     val contentColor by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
+            MaterialTheme.colorScheme.onPrimary
         } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+            MaterialTheme.colorScheme.onSurface
         },
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "morph_fg",
@@ -898,7 +956,8 @@ fun ExpressiveBatteryGauge(
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        tonalElevation = 2.dp,
         modifier = modifier,
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -1090,7 +1149,8 @@ fun ExpressivePillItem(
                 .animateContentSize(animationSpec = sizeSpec),
             shape = shape,
             color = containerColor,
-            tonalElevation = 1.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            tonalElevation = 2.dp,
         ) {
             Column(
                 modifier = Modifier
@@ -1106,7 +1166,8 @@ fun ExpressivePillItem(
                 .animateContentSize(animationSpec = sizeSpec),
             shape = shape,
             color = containerColor,
-            tonalElevation = 1.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            tonalElevation = 2.dp,
         ) {
             Column(
                 modifier = Modifier
