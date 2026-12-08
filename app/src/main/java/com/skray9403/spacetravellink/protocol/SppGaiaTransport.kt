@@ -45,7 +45,6 @@ class SppGaiaTransport(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    @SuppressLint("MissingPermission")
     fun listConnectedSupportedDevices(): List<PairedBluetoothDevice> {
         val bonded = try { adapter()?.bondedDevices ?: emptySet() } catch (_: Exception) { emptySet() }
         val connected = mutableListOf<PairedBluetoothDevice>()
