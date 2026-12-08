@@ -24,7 +24,8 @@ class GaiaFrameTest {
     fun streamParserHandlesV4ResponseFrame() {
         val parser = GaiaStreamParser()
         val raw = "FF 04 00 04 00 1D 1B 01 01 64 02 64".hexToByteArrayOrNull()!!
-        val frames = parser.feed(raw)
+        val frames = mutableListOf<GaiaFrame>()
+        parser.feed(raw) { frames.add(it) }
         assertEquals(1, frames.size)
         assertEquals(GaiaConstants.Feature.BATTERY, frames[0].featureId)
         assertEquals(GaiaConstants.TYPE_RESPONSE, frames[0].packetType)
